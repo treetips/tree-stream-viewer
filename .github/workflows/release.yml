@@ -1,0 +1,237 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'バージョンアップの種類'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - major
+          - minor
+          - patch
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  REPO_URL: https://github.com/treetips/tree-stream-viewer
+  MACOSX_DEPLOYMENT_TARGET: '13.0'
+  APP_NAME: 'TreeStreamViewer'
+  BIN_NAME: tree-stream-viewer
+  BUNDLE_ID: com.treetips.tree-stream-viewer
+
+jobs:
+  release:
+    name: Build & Create Release
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Ensure release runs from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Release は main ブランチから実行してください。"
+          exit 1
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - name: Show Rust version
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+          cache-on-failure: true
+
+      # ------------------------------------------------------------
+      # バージョン算出
+      # 最新の v* タグと bump 指定から次のバージョンを決める。
+      # Cargo.toml は開発用のバージョンのままにし、リリースビルド
+      # だけ TSV_APP_VERSION で表示バージョンを差し替える。
+      # ------------------------------------------------------------
+      - name: Compute version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          LATEST_TAG="$(git tag --list 'v*' --sort=v:refname | tail -n1 || true)"
+          if [[ -n "$LATEST_TAG" ]]; then
+            CURRENT="${LATEST_TAG#v}"
+          else
+            CURRENT="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          fi
+          if ! [[ "$CURRENT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Current version is not semver: $CURRENT"
+            exit 1
+          fi
+
+          if [[ -z "$LATEST_TAG" ]]; then
+            # 初回リリースは Cargo.toml のバージョンをそのまま使う。
+            NEW_VERSION="$CURRENT"
+          else
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+            case "${{ inputs.bump }}" in
+              major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+              minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+              patch) PATCH=$((PATCH + 1)) ;;
+            esac
+            NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          fi
+          TAG_NAME="v${NEW_VERSION}"
+          echo "Base tag:  ${LATEST_TAG:-none}"
+          echo "Version:   $NEW_VERSION"
+          echo "Tag:       $TAG_NAME"
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Check if tag already exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          if git rev-parse --verify "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag $TAG already exists. Choose another bump type."
+            exit 1
+          fi
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Build release
+        env:
+          TSV_APP_VERSION: ${{ steps.version.outputs.version }}
+        run: cargo build --release --locked
+
+      # ------------------------------------------------------------
+      # .app の組み立て
+      # ------------------------------------------------------------
+      - name: Package application
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          export COPYFILE_DISABLE=1
+          VERSION="${{ steps.version.outputs.version }}"
+          APP="$RUNNER_TEMP/${APP_NAME}.app"
+          DIST="$GITHUB_WORKSPACE/dist-release"
+          rm -rf "$APP" "$DIST"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$DIST"
+
+          BIN="target/release/${BIN_NAME}"
+          if [[ ! -x "$BIN" ]]; then
+            echo "::error::Release binary not found: $BIN"
+            exit 1
+          fi
+          cp "$BIN" "$APP/Contents/MacOS/${BIN_NAME}"
+          cp LICENSE "$APP/Contents/Resources/LICENSE"
+
+          cat > "$APP/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDevelopmentRegion</key>
+            <string>ja</string>
+            <key>CFBundleDisplayName</key>
+            <string>${APP_NAME}</string>
+            <key>CFBundleExecutable</key>
+            <string>${BIN_NAME}</string>
+            <key>CFBundleIdentifier</key>
+            <string>${BUNDLE_ID}</string>
+            <key>CFBundleInfoDictionaryVersion</key>
+            <string>6.0</string>
+            <key>CFBundleName</key>
+            <string>${APP_NAME}</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundleVersion</key>
+            <string>${VERSION}</string>
+            <key>LSApplicationCategoryType</key>
+            <string>public.app-category.entertainment</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>13.0</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>NSHumanReadableCopyright</key>
+            <string>Copyright @2026 treetips</string>
+            <key>NSPrincipalClass</key>
+            <string>NSApplication</string>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$APP/Contents/Info.plist"
+
+          # 署名（Developer ID 未取得のため ad-hoc）。
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+
+          ZIP_NAME="Tree-Stream-Viewer-v${VERSION}-macos.zip"
+          ditto -c -k --keepParent --norsrc --noextattr "$APP" "$DIST/$ZIP_NAME"
+          cp LICENSE "$DIST/LICENSE"
+
+          ZIP_SHA256="$(cd "$DIST" && shasum -a 256 "$ZIP_NAME" | awk '{print $1}')"
+          cat > "$DIST/update-info.json" <<EOF
+          {
+            "version": "${VERSION}",
+            "url": "${REPO_URL}/releases/download/v${VERSION}/${ZIP_NAME}",
+            "sha256": "${ZIP_SHA256}"
+          }
+          EOF
+
+          (
+            cd "$DIST"
+            shasum -a 256 "$ZIP_NAME" update-info.json LICENSE > SHA256SUMS.txt
+          )
+
+          echo "Created: $DIST/$ZIP_NAME"
+          cat "$DIST/update-info.json"
+          cat "$DIST/SHA256SUMS.txt"
+          {
+            echo "zip_path=$DIST/$ZIP_NAME"
+            echo "checksum_path=$DIST/SHA256SUMS.txt"
+            echo "update_info_path=$DIST/update-info.json"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create and push Git tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          VERSION="${{ steps.version.outputs.version }}"
+          gh release create "$TAG" \
+            "${{ steps.package.outputs.zip_path }}" \
+            "${{ steps.package.outputs.checksum_path }}" \
+            "${{ steps.package.outputs.update_info_path }}" \
+            "dist-release/LICENSE" \
+            --title "${APP_NAME} v${VERSION}" \
+            --generate-notes
