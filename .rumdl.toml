@@ -46,3 +46,7 @@ style = "aligned"
 # MD013 を無効にしているので max-width は無限（自動で compact に落ちない）。
 # 日本語の表が途中で compact になり列幅が揃わなくなるのを避ける。
 max-width = 0
+
+[MD076]
+style = "tight"
+allow-loose-continuation = false
