@@ -59,11 +59,16 @@ const OPEN_TAB_MESSAGE_PREFIX: &str = "__tsv_open_tab:";
 
 /// WebView へ設定するユーザーエージェント。
 ///
-/// WKWebView の既定のユーザーエージェントには Chrome のトークンが無く、
-/// YouTube のライブチャット判定では旧ブラウザとみなされてチャットが
-/// 利用できないと表示される。そのため、現在の安定版 Chrome の表記を使う。
+/// WKWebView の既定のユーザーエージェントには Version と Safari の
+/// トークンが無く、Google のログインでは埋め込みブラウザとみなされて
+/// 「このブラウザまたはアプリは安全でない可能性があります」と拒否される。
+/// Chrome の表記に偽装しても、実際のエンジンである WebKit の JavaScript
+/// 環境と不一致になるため同様に拒否される。
+/// そのため、エンジンと一致する Safari の表記を使い、通常の Safari
+/// ブラウザとして扱われるようにする。あわせて、トークンの無い既定の
+/// 表記では旧ブラウザとみなされる YouTube のライブチャット判定も避ける。
 /// 版数は定期的に見直す。
-const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.88 Safari/537.36";
+const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15";
 
 /// 全フレームへ注入し、マウスダウンとファビコンをホストへ通知する初期化スクリプト。
 const UI_SCRIPT: &str = "(() => { if (!window.__tsvUiGuard) { window.__tsvUiGuard = true; const post = (m) => { try { if (window.ipc) { window.ipc.postMessage(m); } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) { window.webkit.messageHandlers.ipc.postMessage(m); } } catch (e) {} }; document.addEventListener('mousedown', () => post('__tsv_activated'), true); document.addEventListener('click', (e) => { if (e.metaKey || e.button === 1) { const a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (a) { e.preventDefault(); e.stopPropagation(); post('__tsv_open_tab:' + a.href); } } }, true); const sendFavicon = () => { try { const l = document.querySelector('link[rel~=\"icon\"]') || document.querySelector('link[rel=\"apple-touch-icon\"]'); if (l && l.href) post('__tsv_favicon:' + l.href); } catch (e) {} }; document.addEventListener('DOMContentLoaded', sendFavicon); window.addEventListener('load', sendFavicon); } })();";
@@ -240,10 +245,12 @@ mod tests {
     use super::{UI_SCRIPT, USER_AGENT, mute_script};
 
     #[test]
-    fn user_agent_has_chrome_token() {
+    fn user_agent_is_safari_shaped() {
         assert!(USER_AGENT.starts_with("Mozilla/5.0 (Macintosh; Intel Mac OS X"));
-        assert!(USER_AGENT.contains("Chrome/"));
-        assert!(USER_AGENT.contains("Safari/537.36"));
+        assert!(USER_AGENT.contains("AppleWebKit/605.1.15"));
+        assert!(USER_AGENT.contains("Version/"));
+        assert!(USER_AGENT.contains("Safari/605.1.15"));
+        assert!(!USER_AGENT.contains("Chrome/"));
     }
 
     #[test]
