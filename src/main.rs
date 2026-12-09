@@ -12,6 +12,10 @@ use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
 use crate::composition::{build_app_updater, build_browser_surface, build_settings_store};
+#[cfg(target_os = "macos")]
+use crate::infrastructure::macos_native::{
+    forward_web_editing_shortcut, install_context_menu_localizer,
+};
 use crate::presentation::app_view::{
     AddTab, AppView, CheckForUpdates, CloseActiveTab, FocusNextTab, FocusPreviousTab, QuitApp,
     SelectTab1, SelectTab2, SelectTab3, SelectTab4, SelectTab5, SelectTab6, SelectTab7, SelectTab8,
@@ -45,6 +49,9 @@ fn install_shortcut_monitor(window: &mut Window, cx: &mut App) {
             .charactersIgnoringModifiers()
             .map(|value| value.to_string())
             .unwrap_or_default();
+        if forward_web_editing_shortcut(&chars, alt, shift) {
+            return std::ptr::null_mut();
+        }
         let action: Option<Box<dyn Action>> = match chars.as_str() {
             "t" if !alt && !shift => Some(AddTab.boxed_clone()),
             "w" if !alt && !shift => Some(CloseActiveTab.boxed_clone()),
@@ -98,6 +105,8 @@ fn main() {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            #[cfg(target_os = "macos")]
+            install_context_menu_localizer();
 
             cx.on_action(|_: &QuitApp, cx| cx.quit());
             cx.on_action(|_: &CheckForUpdates, cx| {
