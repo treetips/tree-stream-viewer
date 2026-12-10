@@ -21,6 +21,16 @@ public final class TabPane: ObservableObject, Identifiable {
         didSet { applyMuted() }
     }
 
+    /// ホバー時の動画プレビューの再生可否（ViewModelから設定される）。
+    public var hoverPreviewEnabled: Bool = true {
+        didSet { applyMuted() }
+    }
+
+    /// ホバー時の動画プレビューで音声を再生するか。
+    public var hoverPreviewAudioEnabled: Bool = false {
+        didSet { applyMuted() }
+    }
+
     /// ページ内クリックでアクティブ化されたときに呼ばれる。
     public var onActivate: (() -> Void)?
     /// 新規ウィンドウ要求（target=_blank / Cmd+クリック等）を新しいタブとして開くために呼ばれる。
@@ -88,7 +98,7 @@ public final class TabPane: ObservableObject, Identifiable {
 
     private func applyMuted() {
         guard let webView else { return }
-        let script = WebViewScripts.muteScript(muted: isMuted)
+        let script = WebViewScripts.mediaPolicyScript(paneMuted: isMuted, hoverVideo: hoverPreviewEnabled, hoverAudio: hoverPreviewAudioEnabled)
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 

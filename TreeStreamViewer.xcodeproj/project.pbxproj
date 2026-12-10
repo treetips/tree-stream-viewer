@@ -29,6 +29,9 @@
 		00000000000000000000002C /* UpdateControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002B /* UpdateControllerTests.swift */; };
 		000000000000000000000031 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002F /* WebKit.framework */; };
 		000000000000000000000032 /* CryptoKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000030 /* CryptoKit.framework */; };
+		000000000000000000000053 /* TabSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000052 /* TabSession.swift */; };
+		000000000000000000000055 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000054 /* SessionStore.swift */; };
+		000000000000000000000057 /* JsonSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000056 /* JsonSessionStore.swift */; };
 		000000000000000000000051 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000050 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 /* Begin PBXContainerItemProxy section */
@@ -68,6 +71,9 @@
 		00000000000000000000002F /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		000000000000000000000030 /* CryptoKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CryptoKit.framework; path = System/Library/Frameworks/CryptoKit.framework; sourceTree = SDKROOT; };
 		000000000000000000000050 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		000000000000000000000052 /* TabSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabSession.swift; sourceTree = "<group>"; };
+		000000000000000000000054 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		000000000000000000000056 /* JsonSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JsonSessionStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 /* Begin PBXFrameworksBuildPhase section */
 		000000000000000000000040 /* Frameworks */ = {
@@ -92,13 +98,13 @@
 		};
 		000000000000000000000037 /* Domain */ = {
 			isa = PBXGroup;
-			children = (000000000000000000000007, 000000000000000000000009, 00000000000000000000000B, 00000000000000000000000D, 00000000000000000000000F, );
+			children = (000000000000000000000007, 000000000000000000000009, 00000000000000000000000B, 00000000000000000000000D, 00000000000000000000000F, 000000000000000000000052, );
 			path = Domain;
 			sourceTree = "<group>";
 		};
 		000000000000000000000038 /* Application */ = {
 			isa = PBXGroup;
-			children = (000000000000000000000011, 000000000000000000000013, );
+			children = (000000000000000000000011, 000000000000000000000013, 000000000000000000000054, );
 			path = Application;
 			sourceTree = "<group>";
 		};
@@ -110,7 +116,7 @@
 		};
 		00000000000000000000003A /* Infrastructure */ = {
 			isa = PBXGroup;
-			children = (00000000000000000000001D, 00000000000000000000001F, 000000000000000000000021, 000000000000000000000023, );
+			children = (00000000000000000000001D, 00000000000000000000001F, 000000000000000000000021, 000000000000000000000023, 000000000000000000000056, );
 			path = Infrastructure;
 			sourceTree = "<group>";
 		};
@@ -203,7 +209,7 @@
 		00000000000000000000003F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (000000000000000000000002, 000000000000000000000004, 000000000000000000000006, 000000000000000000000008, 00000000000000000000000A, 00000000000000000000000C, 00000000000000000000000E, 000000000000000000000010, 000000000000000000000012, 000000000000000000000014, 000000000000000000000016, 000000000000000000000018, 00000000000000000000001A, 00000000000000000000001C, 00000000000000000000001E, 000000000000000000000020, 000000000000000000000022, 000000000000000000000024, );
+			files = (000000000000000000000002, 000000000000000000000004, 000000000000000000000006, 000000000000000000000008, 00000000000000000000000A, 00000000000000000000000C, 00000000000000000000000E, 000000000000000000000010, 000000000000000000000012, 000000000000000000000014, 000000000000000000000016, 000000000000000000000018, 00000000000000000000001A, 00000000000000000000001C, 00000000000000000000001E, 000000000000000000000020, 000000000000000000000022, 000000000000000000000024, 000000000000000000000053, 000000000000000000000055, 000000000000000000000057, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		000000000000000000000042 /* Sources */ = {

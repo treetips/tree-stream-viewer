@@ -61,27 +61,35 @@ public final class AppViewModel: ObservableObject {
     @Published public var settings: AppSettings
     @Published public var showingAddTabDialog = false
     @Published public var showingSettingsDialog = false
-    @Published public var showingAboutDialog = false
+    /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About）。
+    @Published public var settingsSelectedTab = 0
     @Published public var warningMessage: String?
 
     public let updateController: UpdateController
 
     private let settingsStore: any SettingsStore
     private let appUpdater: any AppUpdater
+    private let sessionStore: any SessionStore
+    /// 起動時の復元中にセッション保存を行わないためのフラグ。
+    private var isRestoringSession = false
     private var nextPaneID: UInt64 = 1
     private var paneSubscriptions: [PaneId: AnyCancellable] = [:]
     private var updateControllerSubscription: AnyCancellable?
 
-    public init(settingsStore: any SettingsStore, appUpdater: any AppUpdater) {
+    public init(settingsStore: any SettingsStore, appUpdater: any AppUpdater, sessionStore: any SessionStore) {
         self.settingsStore = settingsStore
         self.appUpdater = appUpdater
+        self.sessionStore = sessionStore
         self.settings = settingsStore.load()
         self.updateController = UpdateController(appUpdater: appUpdater)
         updateControllerSubscription = updateController.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
         applyLanguage()
+        isRestoringSession = true
+        defer { isRestoringSession = false }
         restorePinnedPanes()
+        restoreSession()
         updateController.checkBackground()
     }
 
@@ -174,6 +182,40 @@ public final class AppViewModel: ObservableObject {
             defaults.removeObject(forKey: "AppleLanguages")
         }
     }
+    /// ホバー時の動画プレビューの再生可否。
+    public var hoverPreviewEnabled: Bool {
+        get { settings.hoverPreviewEnabled }
+        set {
+            settings.hoverPreviewEnabled = newValue
+            saveSettings()
+            propagateHoverSettings()
+        }
+    }
+
+    /// ホバー時の動画プレビューで音声を再生するか。
+    public var hoverPreviewAudioEnabled: Bool {
+        get { settings.hoverPreviewAudioEnabled }
+        set {
+            settings.hoverPreviewAudioEnabled = newValue
+            saveSettings()
+            propagateHoverSettings()
+        }
+    }
+
+    /// ホバー再生の設定を全ペインへ伝える。
+    private func propagateHoverSettings() {
+        for pane in panes {
+            pane.hoverPreviewEnabled = settings.hoverPreviewEnabled
+            pane.hoverPreviewAudioEnabled = settings.hoverPreviewAudioEnabled
+        }
+    }
+
+    /// 指定タブで設定ダイアログを開く。
+    public func openSettings(tab: Int) {
+        settingsSelectedTab = tab
+        showingSettingsDialog = true
+    }
+
     func saveSettings() {
         settingsStore.save(settings)
     }
@@ -186,6 +228,57 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
+    /// 前回開いていたサブタブとアクティブタブを復元する。
+    private func restoreSession() {
+        let session = sessionStore.load()
+        for url in session.subtabURLs {
+            if panes.count >= maxPanes { break }
+            _ = try? createSubtab(url: url)
+        }
+        let ordered = orderedTabIDs
+        if ordered.indices.contains(session.activeIndex) {
+            activePaneID = ordered[session.activeIndex]
+        }
+    }
+
+    private var sessionSaveTask: Task<Void, Never>?
+
+    /// 現在のサブタブとアクティブタブをセッションへ保存する（連続する変更はまとめて1回だけ書き込む）。
+    private func saveSession() {
+        guard !isRestoringSession else { return }
+        sessionSaveTask?.cancel()
+        sessionSaveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            self?.writeSession()
+        }
+    }
+
+    /// セッションをその場で書き込む。保存前にURLを正規化し、アクティブ位置は正規化後の並びで算出する。
+    private func writeSession() {
+        var urls: [String] = []
+        var activeIndex = -1
+        let pinnedPanes = panes.filter { $0.isPinned }
+        for (offset, pane) in pinnedPanes.enumerated() where pane.id == activePaneID {
+            activeIndex = offset
+        }
+        for id in subtabs {
+            guard let pane = pane(id: id), case let .success(url) = normalizeUserURL(pane.currentURL) else { continue }
+            if pane.id == activePaneID {
+                activeIndex = pinnedPanes.count + urls.count
+            }
+            urls.append(url)
+        }
+        sessionStore.save(TabSession(subtabURLs: urls, activeIndex: activeIndex))
+    }
+
+    /// アプリ終了時に現在のタブ状態を保存する。
+    public func persistSession() {
+        sessionSaveTask?.cancel()
+        isRestoringSession = false
+        writeSession()
+    }
+
     @discardableResult
     public func addPane(url: String, isPinned: Bool, activate: Bool) throws -> PaneId {
         guard panes.count < maxPanes else {
@@ -195,6 +288,8 @@ public final class AppViewModel: ObservableObject {
         let id = PaneId(nextPaneID)
         nextPaneID += 1
         let pane = TabPane(id: id, initialURL: url, isPinned: isPinned)
+        pane.hoverPreviewEnabled = settings.hoverPreviewEnabled
+        pane.hoverPreviewAudioEnabled = settings.hoverPreviewAudioEnabled
         pane.onActivate = { [weak self] in
             self?.setActivePane(id, focus: false)
         }
@@ -214,6 +309,7 @@ public final class AppViewModel: ObservableObject {
     public func createSubtab(url: String) throws -> PaneId {
         let id = try addPane(url: url, isPinned: false, activate: false)
         subtabs.append(id)
+        saveSession()
         return id
     }
 
@@ -255,6 +351,7 @@ public final class AppViewModel: ObservableObject {
         }
         settings.pinURL(url)
         saveSettings()
+        saveSession()
         return .success(())
     }
 
@@ -274,9 +371,14 @@ public final class AppViewModel: ObservableObject {
     }
 
     func setActivePane(_ id: PaneId?, focus: Bool) {
-        guard let id else { activePaneID = nil; return }
+        guard let id else {
+            if activePaneID != nil { activePaneID = nil; saveSession() }
+            return
+        }
         guard panes.contains(where: { $0.id == id }) else { return }
+        let changed = activePaneID != id
         activePaneID = id
+        if changed { saveSession() }
         if focus { pane(id: id)?.focusSurface() }
     }
 
@@ -322,6 +424,7 @@ public final class AppViewModel: ObservableObject {
                 self.pane(id: activeID)?.focusSurface()
             }
         }
+        saveSession()
     }
 
     // MARK: - ショートカット
@@ -356,19 +459,21 @@ public final class AppViewModel: ObservableObject {
 
     @discardableResult
     public func moveSubtab(dragged: PaneId, target: PaneId, after: Bool) -> Bool {
-        reorderSubtabs(&subtabs, dragged: dragged, target: target, after: after)
+        let changed = reorderSubtabs(&subtabs, dragged: dragged, target: target, after: after)
+        if changed { saveSession() }
+        return changed
     }
 
     // MARK: - 更新
 
-    /// メニュー・About からの手動確認。About 表示中は閉じてから確認する。
+    /// メニュー・About からの手動確認。設定ダイアログ表示中は閉じてから確認する。
     public func checkForUpdates() {
-        showingAboutDialog = false
+        showingSettingsDialog = false
         updateController.checkManually()
     }
 
     public func openUpdateDialog() {
-        showingAboutDialog = false
+        showingSettingsDialog = false
         updateController.openAvailableDialog()
     }
 

@@ -41,4 +41,27 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(sanitized.fontSizeIndex, 1)
         XCTAssertEqual(sanitized.languageIndex, 1)
     }
+
+    func testSanitizePreservesHoverSettings() {
+        let sanitized = JsonSettingsStore.sanitize(AppSettings(
+            hoverPreviewEnabled: false, hoverPreviewAudioEnabled: true))
+        XCTAssertFalse(sanitized.hoverPreviewEnabled)
+        XCTAssertTrue(sanitized.hoverPreviewAudioEnabled)
+    }
+
+    func testSessionSanitizeNormalizesAndClamps() {
+        let sanitized = JsonSessionStore.sanitize(TabSession(
+            subtabURLs: ["example.com/a", "not a url", "example.com/a"], activeIndex: -5))
+        XCTAssertEqual(sanitized.subtabURLs, ["https://example.com/a", "https://example.com/a"])
+        XCTAssertEqual(sanitized.activeIndex, -1)
+    }
+
+    func testSessionSaveLoadRoundtrip() {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("tree-stream-viewer-session-\(UUID().uuidString).json")
+        let store = JsonSessionStore(path: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        store.save(TabSession(subtabURLs: ["https://a.example/", "https://b.example/"], activeIndex: 3))
+        XCTAssertEqual(store.load(), TabSession(subtabURLs: ["https://a.example/", "https://b.example/"], activeIndex: 3))
+    }
 }

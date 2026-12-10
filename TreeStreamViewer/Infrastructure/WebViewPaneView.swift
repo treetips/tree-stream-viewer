@@ -21,11 +21,22 @@ public enum WebViewScripts {
     (() => { if (!window.__tsvUiGuard) { window.__tsvUiGuard = true; const post = (m) => { try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) { window.webkit.messageHandlers.ipc.postMessage(m); } } catch (e) {} }; document.addEventListener('mousedown', () => post('__tsv_activated'), true); document.addEventListener('click', (e) => { if (e.metaKey || e.button === 1) { const a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (a) { e.preventDefault(); e.stopPropagation(); post('__tsv_open_tab:' + a.href); } } }, true); const sendFavicon = () => { try { const l = document.querySelector('link[rel~="icon"]') || document.querySelector('link[rel="apple-touch-icon"]'); if (l && l.href) post('__tsv_favicon:' + l.href); } catch (e) {} }; document.addEventListener('DOMContentLoaded', sendFavicon); window.addEventListener('load', sendFavicon); } })();
     """
 
-    /// ページ内の video 要素へミュート状態を適用するスクリプト。
-    /// メインの video 要素（表示面積が最大）にだけ状態を適用し、他は常にミュートに保つ。
-    public static func muteScript(muted: Bool) -> String {
-        let flag = muted ? "true" : "false"
-        return "{ window.__tsvMuted = \(flag); const apply = () => { const muted = window.__tsvMuted; const videos = Array.from(document.querySelectorAll('video')); if (!videos.length) return; const area = (v) => v.clientWidth * v.clientHeight; const main = videos.reduce((a, b) => area(b) > area(a) ? b : a); videos.forEach((v) => { try { const targetMuted = v === main && area(v) > 0 ? muted : true; if (v.muted !== targetMuted) v.muted = targetMuted; if (!targetMuted && v.volume !== 1) v.volume = 1; } catch (e) {} }); }; apply(); if (!window.__tsvMuteGuard) { window.__tsvMuteGuard = true; setInterval(apply, 2000); } }"
+    /// ページ内の video 要素へミュート状態とホバープレビュー方針を適用するスクリプト。
+    /// メインプレーヤー（`#movie_player` 内）はペインのミュート状態に従い、
+    /// それ以外のYouTube動画（ホバープレビュー等）はホバー設定に従う。
+    /// YouTube以外のサイトでは従来どおり最大の video 要素だけをペインのミュート状態に従わせる。
+    public static func mediaPolicyScript(paneMuted: Bool, hoverVideo: Bool, hoverAudio: Bool) -> String {
+        let mutedFlag = paneMuted ? "true" : "false"
+        let hoverVideoFlag = hoverVideo ? "true" : "false"
+        let hoverAudioFlag = hoverAudio ? "true" : "false"
+        return """
+        { window.__tsvMediaPolicy = { paneMuted: \(mutedFlag), hoverVideo: \(hoverVideoFlag), hoverAudio: \(hoverAudioFlag) };
+        const isYouTube = /(^|\\.)youtube\\.|youtu\\.be/.test(location.hostname);
+        const applyOne = (v) => { try { const p = window.__tsvMediaPolicy; if (v.closest('#movie_player')) { v.muted = p.paneMuted; if (!p.paneMuted && v.volume !== 1) v.volume = 1; } else if (!p.hoverVideo) { v.muted = true; if (!v.paused) v.pause(); } else { v.muted = p.paneMuted || !p.hoverAudio; if (!v.muted && v.volume !== 1) v.volume = 1; } } catch (e) {} };
+        const applyAll = () => { const p = window.__tsvMediaPolicy; const videos = Array.from(document.querySelectorAll('video')); if (!isYouTube) { if (!videos.length) return; const area = (v) => v.clientWidth * v.clientHeight; const main = videos.reduce((a, b) => area(b) > area(a) ? b : a); videos.forEach((v) => { try { const targetMuted = v === main && area(v) > 0 ? p.paneMuted : true; if (v.muted !== targetMuted) v.muted = targetMuted; if (!targetMuted && v.volume !== 1) v.volume = 1; } catch (e) {} }); return; } videos.forEach(applyOne); const st = document.getElementById('__tsvHoverCss'); if (!p.hoverVideo && !st) { const el = document.createElement('style'); el.id = '__tsvHoverCss'; el.textContent = '#preview-container{display:none!important}#thumbnail video{display:none!important}'; (document.head || document.documentElement).appendChild(el); } else if (p.hoverVideo && st) { st.remove(); } };
+        applyAll();
+        if (!window.__tsvMediaGuard) { window.__tsvMediaGuard = true; let mediaScheduled = { value: false }; new MutationObserver((mutations) => { if (mediaScheduled.value) return; const hasVideo = mutations.some((m) => Array.from(m.addedNodes).some((n) => n.nodeName === 'VIDEO' || (n.querySelector && n.querySelector('video')))); if (!hasVideo) return; mediaScheduled.value = true; setTimeout(() => { mediaScheduled.value = false; applyAll(); }, 50); }).observe(document.documentElement, { childList: true, subtree: true }); document.addEventListener('playing', (e) => { if (!(e.target instanceof HTMLVideoElement)) return; if (isYouTube) applyOne(e.target); else applyAll(); }, true); const blockHover = (e) => { if (!window.__tsvMediaPolicy.hoverVideo && e.target.closest && e.target.closest('#thumbnail')) e.stopPropagation(); }; document.addEventListener('mouseover', blockHover, true); document.addEventListener('mouseenter', blockHover, true); setInterval(applyAll, 2000); } }
+        """
     }
 }
 
@@ -190,6 +201,10 @@ public struct WebViewPaneView: NSViewRepresentable {
         let controller = WKUserContentController()
         let script = WKUserScript(source: WebViewScripts.uiScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         controller.addUserScript(script)
+        let mediaScript = WKUserScript(
+            source: WebViewScripts.mediaPolicyScript(paneMuted: pane.isMuted, hoverVideo: pane.hoverPreviewEnabled, hoverAudio: pane.hoverPreviewAudioEnabled),
+            injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        controller.addUserScript(mediaScript)
         controller.add(context.coordinator, name: "ipc")
 
         let configuration = WKWebViewConfiguration()

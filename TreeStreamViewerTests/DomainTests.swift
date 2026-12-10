@@ -103,6 +103,14 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(AppSettings().languageIndex, 1)
     }
 
+    func testHoverPreviewDefaults() {
+        XCTAssertTrue(AppSettings().hoverPreviewEnabled)
+        XCTAssertFalse(AppSettings().hoverPreviewAudioEnabled)
+        let legacy = try? JSONDecoder().decode(AppSettings.self, from: Data("{\"pinned_urls\":[]}".utf8))
+        XCTAssertEqual(legacy?.hoverPreviewEnabled, true)
+        XCTAssertEqual(legacy?.hoverPreviewAudioEnabled, false)
+    }
+
     func testFontRemSize() {
         XCTAssertEqual(fontRemSize(index: 0), 14)
         XCTAssertEqual(fontRemSize(index: 1), 16)
@@ -121,9 +129,11 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(webViewUserAgent.contains("Safari/605.1.15"))
         XCTAssertFalse(webViewUserAgent.contains("Chrome/"))
         XCTAssertTrue(WebViewScripts.uiScript.contains("e.metaKey || e.button === 1"))
-        XCTAssertTrue(WebViewScripts.muteScript(muted: true).contains("window.__tsvMuted = true"))
-        XCTAssertTrue(WebViewScripts.muteScript(muted: true).contains("const muted = window.__tsvMuted"))
-        XCTAssertTrue(WebViewScripts.muteScript(muted: false).contains("targetMuted"))
+        let policy = WebViewScripts.mediaPolicyScript(paneMuted: true, hoverVideo: false, hoverAudio: false)
+        XCTAssertTrue(policy.contains("window.__tsvMediaPolicy = { paneMuted: true, hoverVideo: false, hoverAudio: false }"))
+        XCTAssertTrue(policy.contains("#movie_player"))
+        XCTAssertTrue(policy.contains("__tsvHoverCss"))
+        XCTAssertTrue(WebViewScripts.mediaPolicyScript(paneMuted: false, hoverVideo: true, hoverAudio: true).contains("hoverVideo: true, hoverAudio: true"))
     }
 
     func testMenuLocalization() {

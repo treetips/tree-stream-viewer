@@ -29,7 +29,9 @@ public final class JsonSettingsStore: SettingsStore {
             pinnedURLs: pinned,
             appearanceIndex: clampIndex(settings.appearanceIndex, defaultValue: 0),
             fontSizeIndex: clampIndex(settings.fontSizeIndex, defaultValue: 1),
-            languageIndex: clampIndex(settings.languageIndex, defaultValue: 1)
+            languageIndex: clampIndex(settings.languageIndex, defaultValue: 1),
+            hoverPreviewEnabled: settings.hoverPreviewEnabled,
+            hoverPreviewAudioEnabled: settings.hoverPreviewAudioEnabled
         )
     }
 
