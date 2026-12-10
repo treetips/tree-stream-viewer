@@ -1,0 +1,1106 @@
+{
+  "sourceLanguage": "ja-JP",
+  "strings": {
+    "注意": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warning"
+          }
+        }
+      }
+    },
+    "設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      }
+    },
+    "URLからタブを一括追加": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Tabs from URLs"
+          }
+        }
+      }
+    },
+    "閉じる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "戻る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "進む": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        }
+      }
+    },
+    "再読込": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload"
+          }
+        }
+      }
+    },
+    "アドレスバー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address Bar"
+          }
+        }
+      }
+    },
+    "音声ON": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmute"
+          }
+        }
+      }
+    },
+    "ミュート": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute"
+          }
+        }
+      }
+    },
+    "ピン留め中は閉じられません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned tabs cannot be closed"
+          }
+        }
+      }
+    },
+    "アップデートを確認中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking for updates…"
+          }
+        }
+      }
+    },
+    "インストールに失敗": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installation failed"
+          }
+        }
+      }
+    },
+    "再実行": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        }
+      }
+    },
+    "アプリの更新が有ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An app update is available"
+          }
+        }
+      }
+    },
+    "インストール": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install"
+          }
+        }
+      }
+    },
+    "アップデートが完了しました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update completed"
+          }
+        }
+      }
+    },
+    "再起動": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relaunch"
+          }
+        }
+      }
+    },
+    "アップデートは有りません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No updates available"
+          }
+        }
+      }
+    },
+    "URLを1行につき1つずつ入力してください": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter one URL per line"
+          }
+        }
+      }
+    },
+    "キャンセル": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "追加": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "https:// で始まるURLを1行に1件入力してください": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter one URL per line, starting with https://"
+          }
+        }
+      }
+    },
+    "ピン留め設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned Tabs"
+          }
+        }
+      }
+    },
+    "Enterまたは追加ボタンでピン留めします。ピン留めはタブバーの左にアイコンだけ表示されます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Enter or click Add to pin. Pinned tabs appear as icons on the left of the tab bar."
+          }
+        }
+      }
+    },
+    "ピン留めを解除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
+          }
+        }
+      }
+    },
+    "基本設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        }
+      }
+    },
+    "外観モード": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        }
+      }
+    },
+    "自動": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
+          }
+        }
+      }
+    },
+    "ライト": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        }
+      }
+    },
+    "ダーク": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
+          }
+        }
+      }
+    },
+    "言語": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        }
+      }
+    },
+    "表示言語を選択します。自動の場合はOSの言語設定に従います。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the display language. Automatic follows the system language."
+          }
+        }
+      }
+    },
+    "文字の大きさ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text Size"
+          }
+        }
+      }
+    },
+    "小さい": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small"
+          }
+        }
+      }
+    },
+    "標準": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        }
+      }
+    },
+    "大きい": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large"
+          }
+        }
+      }
+    },
+    "アプリケーション": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application"
+          }
+        }
+      }
+    },
+    "バージョン": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        }
+      }
+    },
+    "アップデート": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update"
+          }
+        }
+      }
+    },
+    "アプリの更新を確認しています…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking for updates…"
+          }
+        }
+      }
+    },
+    "アプリは最新です。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are using the latest version."
+          }
+        }
+      }
+    },
+    "アプリの更新を確認できませんでした。%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not check for updates. %@"
+          }
+        }
+      }
+    },
+    "インストールに失敗しました。%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to install the app. %@"
+          }
+        }
+      }
+    },
+    "アップデートを確認": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for Updates"
+          }
+        }
+      }
+    },
+    "アップデートが有ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An update is available"
+          }
+        }
+      }
+    },
+    "ダウンロード後にアプリを置き換えます。完了後は任意のタイミングで再起動できます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app will be replaced after downloading. You can relaunch at any time when it finishes."
+          }
+        }
+      }
+    },
+    "後で": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Later"
+          }
+        }
+      }
+    },
+    "お使いのアプリは最新です": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are using the latest version"
+          }
+        }
+      }
+    },
+    "ファイル": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File"
+          }
+        }
+      }
+    },
+    "タブを閉じる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Tab"
+          }
+        }
+      }
+    },
+    "前のタブ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Tab"
+          }
+        }
+      }
+    },
+    "次のタブ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Tab"
+          }
+        }
+      }
+    },
+    "日本語 (ja-JP)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese (ja-JP)"
+          }
+        }
+      }
+    },
+    "英語 (en-US)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English (en-US)"
+          }
+        }
+      }
+    },
+    "アプリ: v%@ → v%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App: v%1$@ → v%2$@"
+          }
+        }
+      }
+    },
+    "現在のアプリバージョンは v%@ です。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current app version is v%@."
+          }
+        }
+      }
+    },
+    "アプリを v%@ にアップデートできます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can update the app to v%@."
+          }
+        }
+      }
+    },
+    "アプリをインストール中: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing app: %@"
+          }
+        }
+      }
+    },
+    "ダウンロード %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading %lld%%"
+          }
+        }
+      }
+    },
+    "ダウンロード中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading"
+          }
+        }
+      }
+    },
+    "ダウンロードを検証中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying download"
+          }
+        }
+      }
+    },
+    "展開中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extracting"
+          }
+        }
+      }
+    },
+    "アプリを配置中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Placing app"
+          }
+        }
+      }
+    },
+    "アプリの更新が完了しています。再起動してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update is complete. Please relaunch."
+          }
+        }
+      }
+    },
+    "アップデートを確認できませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not check for updates"
+          }
+        }
+      }
+    },
+    "アプリの更新処理が途中で終了しました。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app update ended unexpectedly."
+          }
+        }
+      }
+    },
+    "開発ビルドのため自動更新できません。Finderで表示したアプリを確認してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic updates are not available for development builds. Please check the app shown in Finder."
+          }
+        }
+      }
+    },
+    "インストールに失敗しました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installation failed"
+          }
+        }
+      }
+    },
+    "%@（旧アプリを復元しました）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (restored the previous app.)"
+          }
+        }
+      }
+    },
+    "%@（旧アプリの復元に失敗しました: %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (failed to restore the previous app: %2$@)"
+          }
+        }
+      }
+    },
+    "再起動できませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not relaunch"
+          }
+        }
+      }
+    },
+    "アプリの更新が完了しました。再起動すると適用されます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update complete. Relaunch to apply."
+          }
+        }
+      }
+    },
+    "URLを入力してください": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please enter a URL"
+          }
+        }
+      }
+    },
+    "URLに空白は含められません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URLs cannot contain whitespace"
+          }
+        }
+      }
+    },
+    "URLを読み取れませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the URL"
+          }
+        }
+      }
+    },
+    "https のURLのみ開けます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only https URLs can be opened"
+          }
+        }
+      }
+    },
+    "既にピン留めされています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already pinned"
+          }
+        }
+      }
+    },
+    "タブは最大%lld個までです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum of %lld tabs"
+          }
+        }
+      }
+    },
+    "更新情報のバージョン（%@）を読み取れませんでした。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the update version (%@)."
+          }
+        }
+      }
+    },
+    "現在のアプリバージョン（%@）を読み取れませんでした。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the current app version (%@)."
+          }
+        }
+      }
+    },
+    "更新情報のURLが不正です。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid update info URL."
+          }
+        }
+      }
+    },
+    "更新情報を取得できませんでした（%@）: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not fetch update info (%@): %@"
+          }
+        }
+      }
+    },
+    "更新情報が HTTP %lld を返しました（%@）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update info returned HTTP %lld (%@)."
+          }
+        }
+      }
+    },
+    "更新情報が大きすぎます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update info is too large."
+          }
+        }
+      }
+    },
+    "更新情報の形式が正しくありません: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid update info format: %@"
+          }
+        }
+      }
+    },
+    "更新情報のバージョン（%@）が不正です。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid update version (%@)."
+          }
+        }
+      }
+    },
+    "更新情報の配布元が https ではありません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update info source is not https."
+          }
+        }
+      }
+    },
+    "更新情報のチェックサムが不正です。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid update checksum."
+          }
+        }
+      }
+    },
+    "更新用の一時ディレクトリを作成できません: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create temporary directory for update: %@"
+          }
+        }
+      }
+    },
+    "更新ZIPのチェックサムが一致しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update ZIP checksum mismatch."
+          }
+        }
+      }
+    },
+    "更新ZIPの展開先を作成できません: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create extraction directory for update ZIP: %@"
+          }
+        }
+      }
+    },
+    "更新ZIPにアプリケーションバンドルが含まれていません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update ZIP does not contain an app bundle."
+          }
+        }
+      }
+    },
+    "更新ZIPのURLが不正です: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid update ZIP URL: %@"
+          }
+        }
+      }
+    },
+    "更新ZIPをダウンロードできませんでした（%lld回再試行）: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not download update ZIP (%lld retries): %@"
+          }
+        }
+      }
+    },
+    "更新ZIPの配布元が HTTP %lld を返しました（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download source returned HTTP %lld (%@)"
+          }
+        }
+      }
+    },
+    "更新ZIPを保存できません: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save update ZIP: %@"
+          }
+        }
+      }
+    },
+    "%@ を実行できません: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not run %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "%@ が終了コード %lld で終了しました%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ exited with status %2$lld%3$@"
+          }
+        }
+      }
+    },
+    "新しいアプリの署名を検証できません: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not verify signature of new app: %@"
+          }
+        }
+      }
+    },
+    "新しいアプリを配置できません: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not place new app: %@"
+          }
+        }
+      }
+    },
+    "%@（新しいアプリの配置も復元できませんでした: %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (could not restore new app placement either: %2$@)"
+          }
+        }
+      }
+    },
+    "配置先の復元: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore destination: %@"
+          }
+        }
+      }
+    },
+    "旧アプリの削除: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete old app: %@"
+          }
+        }
+      }
+    },
+    "旧アプリの復元: %@（バックアップ: %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore old app: %1$@ (backup: %2$@)"
+          }
+        }
+      }
+    },
+    "現在のアプリを退避できません（管理者権限が必要な場合があります）: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not move current app aside (administrator privileges may be required): %@"
+          }
+        }
+      }
+    },
+    "新しいアプリを配置できません: %@（旧アプリの復元にも失敗しました。バックアップ: %@: %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not place new app: %1$@ (also failed to restore old app. Backup: %2$@: %3$@)"
+          }
+        }
+      }
+    },
+    "更新ZIPを開けませんでした。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open update ZIP."
+          }
+        }
+      }
+    },
+    "タブを追加できませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not add tabs"
+          }
+        }
+      }
+    },
+    "新しいアプリのバンドルIDが一致しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New app bundle ID does not match."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

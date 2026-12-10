@@ -19,7 +19,7 @@ echo ""
 echo "#==============================================================="
 echo "# Skillsのセットアップ"
 echo "#==============================================================="
-SKILLS=("cnwzhu/gpui-skills" "longbridge/gpui-kit" "actionbook/rust-skills")
+SKILLS=()
 for skill in "${SKILLS[@]}"; do
   gh skill install "$skill" --agent=opencode --scope=project --all=true -f
 done
@@ -28,6 +28,6 @@ ln -sf .agents/skills/* .dsh/skills/
 echo ""
 
 echo "#==============================================================="
-echo "# Rustのセットアップ"
+echo "# Xcodeのセットアップ"
 echo "#==============================================================="
-# TODO ここにRustのセットアップ手順を追加する
+echo "Xcode が必要です。App Store からインストールしてください。"

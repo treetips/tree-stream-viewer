@@ -4,8 +4,12 @@
 
 # ビルド成果物
 /target
+/build
 /dist-tools
 /dist-release
+DerivedData/
+*.xcuserdatad/
+xcuserdata/
 .DS_Store
 .rumdl_cache/
 

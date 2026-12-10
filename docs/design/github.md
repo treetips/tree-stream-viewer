@@ -13,7 +13,7 @@ Git の操作に関するルールは [Git運用ルール](./git.md) を参照�
 - PRタイトルも Conventional Commits 形式を推奨する（例: `feat: 変換結果のサマリーを固定表示`）。
 - PRタイトルの type 接頭辞から `.github/workflows/label-pr.yml` がラベルを自動付与する。接頭辞を正しく付ける。
 - PRのラベルはリリースノートの自動分類（`.github/release.yml`）に利用されるため、適切なラベルを付与する。
-- PR作成前に [コードレビュー](./code-review.md) を実施する。対象はRust関連のみで、ドキュメントは不要。
+- PR作成前に [コードレビュー](./code-review.md) を実施する。対象はSwift関連のみで、ドキュメントは不要。
 
 ## リリースタグ
 

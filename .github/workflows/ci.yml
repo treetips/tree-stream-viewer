@@ -5,22 +5,20 @@ on:
     branches:
       - main
     paths:
-      - 'src/**'
-      - 'assets/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'rust-toolchain.toml'
+      - 'TreeStreamViewer/**'
+      - 'TreeStreamViewerTests/**'
+      - 'TreeStreamViewer.xcodeproj/**'
+      - '.xcode-version'
       - '.github/workflows/ci.yml'
       - '.github/workflows/release.yml'
   pull_request:
     branches:
       - main
     paths:
-      - 'src/**'
-      - 'assets/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'rust-toolchain.toml'
+      - 'TreeStreamViewer/**'
+      - 'TreeStreamViewerTests/**'
+      - 'TreeStreamViewer.xcodeproj/**'
+      - '.xcode-version'
       - '.github/workflows/ci.yml'
       - '.github/workflows/release.yml'
 
@@ -32,40 +30,44 @@ permissions:
   contents: read
 
 env:
-  CARGO_TERM_COLOR: always
-  MACOSX_DEPLOYMENT_TARGET: '13.0'
-  RUST_BACKTRACE: 1
+  MACOSX_DEPLOYMENT_TARGET: '14.0'
 
 jobs:
   verify:
     name: Lint, Test & Build
     runs-on: macos-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install Rust toolchain
-        run: rustup show
-
-      - name: Show Rust version
+      # `.xcode-version` に固定したXcodeを選択する（Releaseと同一）。
+      - name: Select Xcode version
         run: |
-          rustc --version
-          cargo --version
+          VERSION="$(cat .xcode-version)"
+          echo "Required Xcode version: $VERSION"
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "/Applications/Xcode_${VERSION}.app/Contents/Developer"
 
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          swift --version
+
+      # DerivedDataをキャッシュする。`-derivedDataPath`でワークスペース内を
+      # 明示することで、ランナー間で絶対パスがずれず、前回のキャッシュを
+      # 復元して差分だけを再ビルドできる。キーはソースとプロジェクト設定の
+      # ハッシュとし、restore-keysで前回のキャッシュへフォールバックする。
+      # Releaseワークフローと同一のキー・パスにし、相互にキャッシュを共有する。
+      - name: Cache DerivedData
+        uses: actions/cache@v6
         with:
-          cache-on-failure: true
+          path: build/DerivedData
+          key: ${{ runner.os }}-deriveddata-${{ hashFiles('.xcode-version', 'TreeStreamViewer.xcodeproj/project.pbxproj', 'TreeStreamViewer/**/*.swift', 'TreeStreamViewerTests/**/*.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-deriveddata-
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
-      - name: Run clippy
-        run: cargo clippy --all-targets --locked -- -D warnings
-
-      - name: Run tests
-        run: cargo test --locked
-
-      - name: Build
-        run: cargo build --locked
+      # `test` はビルドも兼ねるため、ビルド用ステップは分けない。
+      - name: Test
+        run: xcodebuild -project TreeStreamViewer.xcodeproj -scheme TreeStreamViewer -configuration Debug -derivedDataPath "$GITHUB_WORKSPACE/build/DerivedData" test CODE_SIGNING_ALLOWED=NO

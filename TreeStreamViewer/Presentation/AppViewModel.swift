@@ -1,0 +1,382 @@
+// タブバーとアクティブタブの状態を保持する ViewModel。
+
+import AppKit
+import Combine
+import Foundation
+import SwiftUI
+
+/// 言語選択肢。設定の言語インデックスと対応する。
+public let languageOptions = ["自動", "日本語 (ja-JP)", "英語 (en-US)"]
+
+/// 文字の大きさのインデックスに対応するremサイズ（px）。
+public func fontRemSize(index: Int) -> CGFloat {
+    switch index {
+    case 0: return 14
+    case 2: return 18
+    default: return 16
+    }
+}
+/// 言語設定に対応するロケール。自動の場合はOSのロケールに追随する。
+public func appLocale(for language: AppLanguage) -> Locale {
+    switch language {
+    case .japanese: return Locale(identifier: "ja_JP")
+    case .english: return Locale(identifier: "en_US")
+    case .automatic: return Locale.autoupdatingCurrent
+    }
+}
+
+/// 外観モードのインデックス（0=自動, 1=ライト, 2=ダーク）に対応するカラースキーム。
+public func appearanceColorScheme(index: Int) -> ColorScheme? {
+    switch index {
+    case 1: return .light
+    case 2: return .dark
+    default: return nil
+    }
+}
+
+/// Localizableカタログから指定ロケールで文字列を引く。書式指定子を含む場合はargsで置換する。
+public func localizedString(_ key: String, locale: Locale, args: CVarArg...) -> String {
+    let languageCode = locale.language.languageCode?.identifier
+    // 日本語はカタログのソース言語のため、キーがそのまま日本語文言になる。
+    // バンドルの優先ロケールに左右されないよう、ここで決定的に返す。
+    let format: String
+    if languageCode == "ja" {
+        format = key
+    } else if let languageCode,
+              let path = Bundle.main.path(forResource: languageCode, ofType: "lproj"),
+              let localizedBundle = Bundle(path: path) {
+        format = NSLocalizedString(key, tableName: "Localizable", bundle: localizedBundle, value: key, comment: "")
+    } else {
+        format = NSLocalizedString(key, tableName: "Localizable", bundle: Bundle.main, value: key, comment: "")
+    }
+    return args.isEmpty ? format : String(format: format, arguments: args)
+}
+
+/// タブとアクティブタブ、設定、表示中ダイアログを保持する。
+@MainActor
+public final class AppViewModel: ObservableObject {
+    @Published public private(set) var panes: [TabPane] = []
+    @Published public private(set) var subtabs: [PaneId] = []
+    @Published public private(set) var activePaneID: PaneId?
+    @Published public var settings: AppSettings
+    @Published public var showingAddTabDialog = false
+    @Published public var showingSettingsDialog = false
+    @Published public var showingAboutDialog = false
+    @Published public var warningMessage: String?
+
+    public let updateController: UpdateController
+
+    private let settingsStore: any SettingsStore
+    private let appUpdater: any AppUpdater
+    private var nextPaneID: UInt64 = 1
+    private var paneSubscriptions: [PaneId: AnyCancellable] = [:]
+    private var updateControllerSubscription: AnyCancellable?
+
+    public init(settingsStore: any SettingsStore, appUpdater: any AppUpdater) {
+        self.settingsStore = settingsStore
+        self.appUpdater = appUpdater
+        self.settings = settingsStore.load()
+        self.updateController = UpdateController(appUpdater: appUpdater)
+        updateControllerSubscription = updateController.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        applyLanguage()
+        restorePinnedPanes()
+        updateController.checkBackground()
+    }
+
+    // MARK: - 参照
+
+    public var activePane: TabPane? {
+        panes.first { $0.id == activePaneID }
+    }
+
+    public func pane(id: PaneId) -> TabPane? {
+        panes.first { $0.id == id }
+    }
+
+    public var orderedTabIDs: [PaneId] {
+        panes.filter { $0.isPinned }.map { $0.id } + subtabs
+    }
+
+    private var fallbackActiveID: PaneId? {
+        subtabs.first ?? panes.first?.id
+    }
+
+    /// タイル表示かどうか。アクティブがサブタブのとき、またはサブタブだけ残っているときにタイルにする。
+    public var showsTiles: Bool {
+        if let activePaneID { return subtabs.contains(activePaneID) }
+        return !subtabs.isEmpty
+    }
+
+    /// 表示すべきペインのID一覧（タイル時はサブタブ、手動表示時はアクティブのみ）。
+    public var visiblePaneIDs: [PaneId] {
+        if panes.isEmpty { return [] }
+        if showsTiles { return subtabs }
+        if let activePaneID { return [activePaneID] }
+        return []
+    }
+
+    // MARK: - 設定
+
+    public var appearanceIndex: Int {
+        get { settings.appearanceIndex }
+        set {
+            settings.appearanceIndex = newValue
+            saveSettings()
+        }
+    }
+
+    public var fontSizeIndex: Int {
+        get { settings.fontSizeIndex }
+        set {
+            settings.fontSizeIndex = newValue
+            saveSettings()
+        }
+    }
+
+    public var languageIndex: Int {
+        get { settings.languageIndex }
+        set {
+            settings.languageIndex = newValue
+            saveSettings()
+            applyLanguage()
+        }
+    }
+
+
+    /// 現在の表示言語ロケール。
+    public var locale: Locale { appLocale(for: settings.language) }
+
+    /// Localizableカタログから現在の表示言語で文字列を引く。書式指定子を含む場合はargsで置換する。
+    public func localized(_ key: String, _ args: CVarArg...) -> String {
+        localizedString(key, locale: locale, args: args)
+    }
+
+    /// 言語の選択肢ラベル（現在の表示言語）。
+    public func languageOptionLabel(_ index: Int) -> String {
+        localized(languageOptions[index])
+    }
+
+    /// 表示言語を更新コントローラ・更新実装・コンテキストメニューへ伝える。
+    /// あわせて次回起動時にメニュー等へ反映されるよう AppleLanguages へも保存する。
+    private func applyLanguage() {
+        let language = settings.language
+        updateController.language = language
+        if let updater = appUpdater as? GitHubAppUpdater {
+            updater.language = language
+        }
+        ContextMenuLocalizer.language = language
+        let defaults = UserDefaults.standard
+        if let identifier = language.localeIdentifier {
+            defaults.set([identifier], forKey: "AppleLanguages")
+        } else {
+            defaults.removeObject(forKey: "AppleLanguages")
+        }
+    }
+    func saveSettings() {
+        settingsStore.save(settings)
+    }
+
+    // MARK: - ペインの生成・追加
+
+    private func restorePinnedPanes() {
+        for url in settings.pinnedURLs {
+            _ = try? addPane(url: url, isPinned: true, activate: true)
+        }
+    }
+
+    @discardableResult
+    public func addPane(url: String, isPinned: Bool, activate: Bool) throws -> PaneId {
+        guard panes.count < maxPanes else {
+            throw NSError(domain: "TreeStreamViewer", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "タブは最大\(maxPanes)個までです"])
+        }
+        let id = PaneId(nextPaneID)
+        nextPaneID += 1
+        let pane = TabPane(id: id, initialURL: url, isPinned: isPinned)
+        pane.onActivate = { [weak self] in
+            self?.setActivePane(id, focus: false)
+        }
+        pane.onNewTabRequested = { [weak self] newURL in
+            self?.openNewTabInBackground(url: newURL)
+        }
+        // ペイン側のタイトル・URL・ミュート等の変化をタブバーへ反映する。
+        paneSubscriptions[id] = pane.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        panes.append(pane)
+        if activate { activePaneID = id }
+        return id
+    }
+
+    @discardableResult
+    public func createSubtab(url: String) throws -> PaneId {
+        let id = try addPane(url: url, isPinned: false, activate: false)
+        subtabs.append(id)
+        return id
+    }
+
+    /// Cmd+クリック等で開かれたページをサブタブとして末尾へ追加する。表示中のタブは切り替えない。
+    public func openNewTabInBackground(url: String) {
+        _ = try? createSubtab(url: url)
+    }
+
+    /// テキストエリアの各行をサブタブとして追加する。最後に追加したタブをアクティブにする。
+    @discardableResult
+    public func addTabsFromText(_ text: String) -> Bool {
+        var lastAdded: PaneId?
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty { continue }
+            switch normalizeUserURL(trimmed) {
+            case let .success(url):
+                if let created = try? createSubtab(url: url) { lastAdded = created }
+            case let .failure(error):
+                print("[url]\(error.message)")
+            }
+        }
+        if let lastAdded {
+            activatePane(lastAdded, focus: true)
+            return true
+        }
+        return false
+    }
+
+    // MARK: - ピン留め
+
+    public func addPinnedURL(_ url: String) -> Result<Void, URLPolicyError> {
+        if settings.isPinned(url) { return .failure(URLPolicyError("既にピン留めされています")) }
+        let activate = activePaneID == nil
+        do {
+            _ = try addPane(url: url, isPinned: true, activate: activate)
+        } catch {
+            return .failure(URLPolicyError(localized("タブは最大%lld個までです", maxPanes)))
+        }
+        settings.pinURL(url)
+        saveSettings()
+        return .success(())
+    }
+
+    public func removePinnedURL(_ url: String) {
+        settings.unpinURL(url)
+        saveSettings()
+        if let pane = panes.first(where: { $0.pinnedURL == url }) {
+            closePane(pane.id, force: true)
+        }
+    }
+
+    // MARK: - アクティブ化・遷移・閉じる
+
+    public func activatePane(_ id: PaneId, focus: Bool) {
+        guard panes.contains(where: { $0.id == id }) else { return }
+        setActivePane(id, focus: focus)
+    }
+
+    func setActivePane(_ id: PaneId?, focus: Bool) {
+        guard let id else { activePaneID = nil; return }
+        guard panes.contains(where: { $0.id == id }) else { return }
+        activePaneID = id
+        if focus { pane(id: id)?.focusSurface() }
+    }
+
+    public func submitAddress(_ raw: String) {
+        guard let pane = activePane else { return }
+        switch normalizeUserURL(raw) {
+        case let .success(url):
+            pane.navigate(to: url)
+            pane.focusSurface()
+        case let .failure(error):
+            warningMessage = localized(error.messageKey)
+        }
+    }
+
+    public func toggleActiveMuted() {
+        guard let pane = activePane else { return }
+        pane.setMuted(!pane.isMuted)
+    }
+
+    public func closeActivePane() {
+        guard let id = activePaneID else { return }
+        closePane(id, force: false)
+    }
+
+    public func closePane(_ id: PaneId, force: Bool) {
+        guard let index = panes.firstIndex(where: { $0.id == id }) else { return }
+        let pane = panes[index]
+        if pane.isPinned && !force { return }
+        let wasActive = activePaneID == id
+        pane.teardown()
+        panes.remove(at: index)
+        paneSubscriptions[id]?.cancel()
+        paneSubscriptions[id] = nil
+
+        var fallbackHint: PaneId?
+        if let position = subtabs.firstIndex(of: id) {
+            subtabs.remove(at: position)
+            fallbackHint = subtabs.indices.contains(position) ? subtabs[position] : subtabs.last
+        }
+        if wasActive {
+            activePaneID = fallbackHint ?? fallbackActiveID
+            if let activeID = activePaneID {
+                self.pane(id: activeID)?.focusSurface()
+            }
+        }
+    }
+
+    // MARK: - ショートカット
+
+    public func selectTabPosition(_ position: Int) {
+        let pinnedIDs = panes.filter { $0.isPinned }.map { $0.id }
+        let targetID: PaneId?
+        switch tabPositionTarget(position: position, pinnedCount: pinnedIDs.count, subtabCount: subtabs.count) {
+        case let .pinned(index):
+            targetID = pinnedIDs.indices.contains(index) ? pinnedIDs[index] : nil
+        case .group:
+            targetID = activePaneID.flatMap { subtabs.contains($0) ? $0 : nil } ?? subtabs.first
+        case let .subtab(index):
+            targetID = subtabs.indices.contains(index) ? subtabs[index] : nil
+        case nil:
+            targetID = nil
+        }
+        if let targetID { activatePane(targetID, focus: true) }
+    }
+
+    public func focusNextTab() { focusAdjacentTab(forward: true) }
+    public func focusPreviousTab() { focusAdjacentTab(forward: false) }
+
+    private func focusAdjacentTab(forward: Bool) {
+        let ordered = orderedTabIDs
+        let current = activePaneID.flatMap { ordered.firstIndex(of: $0) }
+        guard let index = adjacentIndex(current: current, count: ordered.count, forward: forward) else { return }
+        activatePane(ordered[index], focus: true)
+    }
+
+    // MARK: - サブタブ並び替え
+
+    @discardableResult
+    public func moveSubtab(dragged: PaneId, target: PaneId, after: Bool) -> Bool {
+        reorderSubtabs(&subtabs, dragged: dragged, target: target, after: after)
+    }
+
+    // MARK: - 更新
+
+    /// メニュー・About からの手動確認。About 表示中は閉じてから確認する。
+    public func checkForUpdates() {
+        showingAboutDialog = false
+        updateController.checkManually()
+    }
+
+    public func openUpdateDialog() {
+        showingAboutDialog = false
+        updateController.openAvailableDialog()
+    }
+
+    public func installDialogUpdates() {
+        updateController.installDialogUpdates()
+    }
+
+    public func retryUpdate() {
+        updateController.retry()
+    }
+}
