@@ -1,0 +1,227 @@
+// macOS の WebView 編集操作・コンテキストメニュー日本語化・ウィンドウドラッグ。
+
+import AppKit
+import Foundation
+import WebKit
+import SwiftUI
+
+/// WebView にフォーカスがあるとき、標準の編集ショートカット（コピー等）を実行する。
+/// アプリのツールバーやアドレスバーにフォーカスがある場合は false を返し、元の配送を維持する。
+public enum WebEditingShortcut {
+    public static func action(characters: String, alt: Bool, shift: Bool) -> Selector? {
+        if alt { return nil }
+        switch (characters, shift) {
+        case ("v", false): return Selector("paste:")
+        case ("c", false): return Selector("copy:")
+        case ("x", false): return Selector("cut:")
+        case ("a", false): return Selector("selectAll:")
+        case ("z", false): return Selector("undo:")
+        case ("z", true), ("Z", true): return Selector("redo:")
+        default: return nil
+        }
+    }
+
+    public static func forwardIfWebViewFocused(characters: String, alt: Bool, shift: Bool) -> Bool {
+        guard let action = action(characters: characters, alt: alt, shift: shift) else { return false }
+        guard let window = NSApp.keyWindow, let responder = window.firstResponder else { return false }
+        guard responderChainContainsWebView(responder) else { return false }
+        return NSApp.sendAction(action, to: nil, from: nil)
+    }
+
+    static func responderChainContainsWebView(_ responder: NSResponder) -> Bool {
+        var current: NSResponder? = responder
+        while let candidate = current {
+            if candidate is WKWebView { return true }
+            current = candidate.nextResponder
+        }
+        return false
+    }
+}
+
+/// Cmd+文字系のショートカットを WebView のフォーカス時にも効かせるローカルイベントモニタ。
+@MainActor
+public final class ShortcutMonitor {
+    public struct Actions {
+        public var addTab: () -> Void
+        public var closeActiveTab: () -> Void
+        public var reloadActiveTab: () -> Void
+        public var focusPreviousTab: () -> Void
+        public var focusNextTab: () -> Void
+        public var selectTabPosition: (Int) -> Void
+        public init(addTab: @escaping () -> Void, closeActiveTab: @escaping () -> Void,
+                    reloadActiveTab: @escaping () -> Void = {},
+                    focusPreviousTab: @escaping () -> Void, focusNextTab: @escaping () -> Void,
+                    selectTabPosition: @escaping (Int) -> Void) {
+            self.addTab = addTab
+            self.closeActiveTab = closeActiveTab
+            self.reloadActiveTab = reloadActiveTab
+            self.focusPreviousTab = focusPreviousTab
+            self.focusNextTab = focusNextTab
+            self.selectTabPosition = selectTabPosition
+        }
+    }
+
+    private var monitor: Any?
+    private let actions: Actions
+
+    public init(actions: Actions) {
+        self.actions = actions
+    }
+
+    public func install() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            return handle(event)
+        }
+    }
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        let flags = event.modifierFlags
+        guard flags.contains(.command), !flags.contains(.control) else { return event }
+        let alt = flags.contains(.option)
+        let shift = flags.contains(.shift)
+        let chars = event.charactersIgnoringModifiers ?? ""
+        if WebEditingShortcut.forwardIfWebViewFocused(characters: chars, alt: alt, shift: shift) {
+            return nil
+        }
+        switch chars {
+        case "t" where !alt && !shift: actions.addTab()
+        case "r" where !alt && !shift: actions.reloadActiveTab()
+        case "w" where !alt && !shift: actions.closeActiveTab()
+        case "[" where alt || shift: actions.focusPreviousTab()
+        case "{" where alt || shift: actions.focusPreviousTab()
+        case "]" where alt || shift: actions.focusNextTab()
+        case "}" where alt || shift: actions.focusNextTab()
+        case "\u{F702}" where alt: actions.focusPreviousTab()
+        case "\u{F703}" where alt: actions.focusNextTab()
+        case "1" where !alt && !shift: actions.selectTabPosition(1)
+        case "2" where !alt && !shift: actions.selectTabPosition(2)
+        case "3" where !alt && !shift: actions.selectTabPosition(3)
+        case "4" where !alt && !shift: actions.selectTabPosition(4)
+        case "5" where !alt && !shift: actions.selectTabPosition(5)
+        case "6" where !alt && !shift: actions.selectTabPosition(6)
+        case "7" where !alt && !shift: actions.selectTabPosition(7)
+        case "8" where !alt && !shift: actions.selectTabPosition(8)
+        case "9" where !alt && !shift: actions.selectTabPosition(9)
+        case "0" where !alt && !shift: actions.selectTabPosition(10)
+        default: return event
+        }
+        return nil
+    }
+}
+
+/// WKWebView のコンテキストメニューの表示文言を日本語へ置き換える。
+/// 公開 API がないため、AppKit の willOpenMenu:withEvent: を差し替える（アクションは変更しない）。
+public enum ContextMenuLocalizer {
+    private static var installed = false
+
+    public static func install() {
+        guard !installed else { return }
+        installed = true
+        guard let original = class_getInstanceMethod(WKWebView.self, Selector("willOpenMenu:withEvent:")),
+              let replacement = class_getInstanceMethod(WKWebView.self, Selector("tsv_willOpenMenu:withEvent:")) else {
+            return
+        }
+        // 両 selector の実装を入れ替え、tsv_ 側から元の実装を呼べるようにする。
+        method_exchangeImplementations(original, replacement)
+    }
+
+    public static func localize(menu: NSMenu) {
+        for item in menu.items {
+            if let localized = localizedTitle(item.title, action: item.action) {
+                item.title = localized
+            }
+            if let submenu = item.submenu {
+                localize(menu: submenu)
+            }
+        }
+    }
+
+    /// 表示言語。ViewModelが設定変更時に伝える（既定は日本語で、テストの前提を安定させる）。
+    public static var language: AppLanguage = .japanese
+
+    private static var resolvedLanguage: AppLanguage { language.resolved }
+
+    /// アクションから引く項目の表示文言。日本語・英語の順。
+    private static let actionTitles: [(Selector, String, String)] = [
+        (Selector("copy:"), "コピー", "Copy"),
+        (Selector("cut:"), "切り取り", "Cut"),
+        (Selector("paste:"), "ペースト", "Paste"),
+        (Selector("selectAll:"), "すべて選択", "Select All"),
+        (Selector("undo:"), "元に戻す", "Undo"),
+        (Selector("redo:"), "やり直す", "Redo"),
+        (Selector("delete:"), "削除", "Delete"),
+    ]
+
+    /// タイトルから引く項目。(英語の元タイトル, 日本語の元タイトル／日本語表示, 日本語表示, 英語表示)
+    private static let titleMappings: [(String, String, String, String)] = [
+        ("Copy", "コピー", "コピー", "Copy"),
+        ("Cut", "切り取り", "切り取り", "Cut"),
+        ("Paste", "ペースト", "ペースト", "Paste"),
+        ("Select All", "すべて選択", "すべて選択", "Select All"),
+        ("Undo", "元に戻す", "元に戻す", "Undo"),
+        ("Redo", "やり直す", "やり直す", "Redo"),
+        ("Delete", "削除", "削除", "Delete"),
+        ("Copy Link", "リンクのアドレスをコピー", "リンクのアドレスをコピー", "Copy Link Address"),
+        ("Copy Link Address", "リンクのアドレスをコピー", "リンクのアドレスをコピー", "Copy Link Address"),
+        ("Open Link in New Window", "新しいウィンドウでリンクを開く", "新しいウィンドウでリンクを開く", "Open Link in New Window"),
+        ("Open Link in New Tab", "新しいタブでリンクを開く", "新しいタブでリンクを開く", "Open Link in New Tab"),
+        ("Open Frame in New Window", "新しいウィンドウでフレームを開く", "新しいウィンドウでフレームを開く", "Open Frame in New Window"),
+        ("Open Frame in New Tab", "新しいタブでフレームを開く", "新しいタブでフレームを開く", "Open Frame in New Tab"),
+        ("Open Image in New Window", "新しいウィンドウで画像を開く", "新しいウィンドウで画像を開く", "Open Image in New Window"),
+        ("Open Image in New Tab", "新しいタブで画像を開く", "新しいタブで画像を開く", "Open Image in New Tab"),
+        ("Open Media in New Window", "新しいウィンドウで動画を開く", "新しいウィンドウで動画を開く", "Open Media in New Window"),
+        ("Open Media in New Tab", "新しいタブで動画を開く", "新しいタブで動画を開く", "Open Media in New Tab"),
+        ("Copy Image", "画像をコピー", "画像をコピー", "Copy Image"),
+        ("Copy Image Address", "画像のアドレスをコピー", "画像のアドレスをコピー", "Copy Image Address"),
+        ("Copy Video Address", "動画のアドレスをコピー", "動画のアドレスをコピー", "Copy Video Address"),
+        ("Copy Media Address", "動画のアドレスをコピー", "動画のアドレスをコピー", "Copy Video Address"),
+        ("Save Image As", "画像を保存", "画像を保存", "Save Image As"),
+        ("Download Image", "画像を保存", "画像を保存", "Save Image As"),
+        ("Download Linked File", "リンク先を保存", "リンク先を保存", "Download Linked File"),
+        ("Download Media", "動画を保存", "動画を保存", "Download Media"),
+        ("Add to Reading List", "リーディングリストに追加", "リーディングリストに追加", "Add to Reading List"),
+        ("Reload", "再読み込み", "再読み込み", "Reload"),
+        ("Go Back", "戻る", "戻る", "Go Back"),
+        ("Go Forward", "進む", "進む", "Go Forward"),
+        ("Inspect Element", "要素を検証", "要素を検証", "Inspect Element"),
+    ]
+
+    public static func localizedTitle(_ title: String, action: Selector?) -> String? {
+        let isJapanese = resolvedLanguage == .japanese
+        if let action,
+           let entry = actionTitles.first(where: { $0.0 == action }) {
+            return isJapanese ? entry.1 : entry.2
+        }
+        guard let entry = titleMappings.first(where: { $0.0 == title || $0.1 == title }) else {
+            return nil
+        }
+        return isJapanese ? entry.2 : entry.3
+    }
+
+}
+
+extension WKWebView {
+    /// willOpenMenu:withEvent: と入れ替えられる差し替え実装。
+    /// 入れ替え後はこの selector が元の実装を指すため、まず元の処理を呼び、その後に文言を置き換える。
+    @objc(tsv_willOpenMenu:withEvent:)
+    func tsv_willOpenMenu(menu: NSMenu, event: NSEvent) {
+        tsv_willOpenMenu(menu: menu, event: event)
+        ContextMenuLocalizer.localize(menu: menu)
+    }
+}
+
+/// アドレスバーの右側の空き領域をウィンドウのドラッグ領域にする表現。
+public struct WindowDragRepresentable: NSViewRepresentable {
+    public init() {}
+    public func makeNSView(context: Context) -> WindowDragView { WindowDragView() }
+    public func updateNSView(_ nsView: WindowDragView, context: Context) {}
+}
+
+/// アドレスバーの右側の空き領域をウィンドウのドラッグ領域にするビュー。
+public final class WindowDragView: NSView {
+    public override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
+    }
+}

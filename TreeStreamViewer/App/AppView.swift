@@ -1,0 +1,474 @@
+// アプリのルートビュー。タブバーとアクティブタブ表示を組み立てる。
+
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// ドラッグ中のサブタブの見た目。
+private struct DraggedSubtabPreview: View {
+    let title: String
+    var body: some View {
+        Text(title)
+            .lineLimit(1)
+            .frame(width: 160, height: 24, alignment: .leading)
+            .padding(.horizontal, 8)
+            .background(Color.accentColor)
+            .foregroundStyle(.white)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+}
+
+/// ドロップ位置の指標情報。
+private struct SubtabDropTarget: Equatable {
+    let paneID: PaneId
+    let after: Bool
+}
+
+public struct AppView: View {
+    @ObservedObject public var viewModel: AppViewModel
+    @State private var addressText: String = ""
+    @FocusState private var addressFocused: Bool
+    @State private var subtabDropTarget: SubtabDropTarget?
+
+    public init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            tabBar
+            mainArea
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minWidth: 1000, minHeight: 700)
+        // タイトルバー領域にもコンテンツを広げ、トラフィックライトとツールバーを同じ行にする
+        .ignoresSafeArea(edges: [.top])
+        .environment(\.dynamicTypeSize, dynamicTypeSize(for: viewModel.fontSizeIndex))
+        .environment(\.locale, viewModel.locale)
+        .preferredColorScheme(appearanceColorScheme(index: viewModel.settings.appearanceIndex))
+        .onAppear { syncAddress(from: viewModel.activePane) }
+        .onChange(of: viewModel.activePaneID) {
+            syncAddress(from: viewModel.activePane)
+        }
+        .onChange(of: viewModel.activePane?.currentURL) {
+            if !addressFocused { syncAddress(from: viewModel.activePane) }
+        }
+        .sheet(item: Binding<UpdateAlert?>(
+            get: { viewModel.updateController.alert },
+            set: { viewModel.updateController.alert = $0 }
+        )) { alert in
+            UpdateAlertDialog(viewModel: viewModel, alert: alert)
+                .environment(\.locale, viewModel.locale)
+        }
+        .alert("注意", isPresented: Binding<Bool>(
+            get: { viewModel.warningMessage != nil },
+            set: { if !$0 { viewModel.warningMessage = nil } }
+        )) {
+            Button("OK") { viewModel.warningMessage = nil }
+        } message: {
+            Text(viewModel.warningMessage ?? "")
+        }
+        .sheet(isPresented: $viewModel.showingAddTabDialog) {
+            AddTabDialog(viewModel: viewModel)
+                .environment(\.locale, viewModel.locale)
+        }
+        .sheet(isPresented: $viewModel.showingSettingsDialog) {
+            SettingsDialog(viewModel: viewModel)
+                .environment(\.locale, viewModel.locale)
+        }
+        .sheet(isPresented: $viewModel.showingAboutDialog) {
+            AboutDialog(viewModel: viewModel)
+                .environment(\.locale, viewModel.locale)
+        }
+    }
+
+    private func dynamicTypeSize(for index: Int) -> DynamicTypeSize {
+        switch index {
+        case 0: return .small
+        case 2: return .xLarge
+        default: return .large
+        }
+    }
+
+    private func syncAddress(from pane: TabPane?) {
+        if addressText != pane?.currentURL {
+            addressText = pane?.currentURL ?? ""
+        }
+    }
+
+    // MARK: - タブバー
+
+    private var tabBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                pinnedChips
+                groupChip
+                addTabButton(highlighted: viewModel.panes.isEmpty, compact: true, id: "add-tab")
+                commonToolbar
+                WindowDragRepresentable()
+                    .frame(maxWidth: .infinity, maxHeight: 24)
+                updatePill
+                iconButton(systemImage: "gearshape", help: "設定") { viewModel.showingSettingsDialog = true }
+                iconButton(systemImage: "info.circle", help: "About") { viewModel.showingAboutDialog = true }
+            }
+            .frame(height: 36)
+            .padding(.leading, 84)
+            .padding(.trailing, 8)
+
+            if !viewModel.subtabs.isEmpty {
+                HStack(spacing: 4) {
+                    subtabChips
+                    iconButton(systemImage: "plus", help: "URLからタブを一括追加") { viewModel.showingAddTabDialog = true }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+            }
+            Divider()
+        }
+        .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    @ViewBuilder
+    private var pinnedChips: some View {
+        ForEach(viewModel.panes.filter { $0.isPinned }) { pane in
+            let isActive = pane.id == viewModel.activePaneID
+            Button {
+                viewModel.activatePane(pane.id, focus: true)
+            } label: {
+                FaviconView(faviconURL: pane.faviconURL, fallbackURL: pane.pinnedURL ?? pane.currentURL)
+                    .frame(width: 24, height: 24)
+                    .background(isActive ? Color.accentColor.opacity(0.18) : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+            }
+            .buttonStyle(.plain)
+            .help(pane.title == pane.currentURL ? (pane.pinnedURL ?? pane.currentURL) : pane.title)
+        }
+    }
+
+    @ViewBuilder
+    private var groupChip: some View {
+        if !viewModel.subtabs.isEmpty,
+           let representedID = representedSubtabID,
+           let pane = viewModel.pane(id: representedID) {
+            let isGroupActive = viewModel.activePaneID.map { viewModel.subtabs.contains($0) } ?? false
+            Button {
+                viewModel.activatePane(pane.id, focus: true)
+            } label: {
+                HStack(spacing: 4) {
+                    FaviconView(faviconURL: pane.faviconURL, fallbackURL: pane.currentURL)
+                    Text(pane.title).lineLimit(1).truncationMode(.tail)
+                    Image(systemName: pane.isMuted ? "speaker.slash" : "speaker.wave.2")
+                        .font(.system(size: 11))
+                    Text("\(viewModel.subtabs.count)")
+                        .font(.caption2)
+                        .padding(.horizontal, 4)
+                        .background(Color.secondary)
+                        .foregroundStyle(Color(nsColor: .controlBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+                .frame(width: 200, height: 24)
+                .padding(.horizontal, 4)
+                .background(isGroupActive ? Color.accentColor.opacity(0.15) : Color(nsColor: .controlColor).opacity(0.15))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(isGroupActive ? Color.accentColor : Color.clear, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var representedSubtabID: PaneId? {
+        if let active = viewModel.activePaneID, viewModel.subtabs.contains(active) { return active }
+        return viewModel.subtabs.first
+    }
+
+    @ViewBuilder
+    private var subtabChips: some View {
+        HStack(spacing: 4) {
+            ForEach(viewModel.subtabs, id: \.self) { subtabID in
+                if let pane = viewModel.pane(id: subtabID) {
+                    subtabChip(pane)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func subtabChip(_ pane: TabPane) -> some View {
+        let isActive = pane.id == viewModel.activePaneID
+        HStack(spacing: 0) {
+            if let target = subtabDropTarget, target.paneID == pane.id, !target.after {
+                RoundedRectangle(cornerRadius: 1).fill(Color.accentColor).frame(width: 2, height: 24)
+            }
+            HStack(spacing: 4) {
+                FaviconView(faviconURL: pane.faviconURL, fallbackURL: pane.currentURL)
+                Text(pane.title).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: pane.isMuted ? "speaker.slash" : "speaker.wave.2")
+                    .font(.system(size: 11))
+                Button {
+                    viewModel.closePane(pane.id, force: false)
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 9))
+                }
+                .buttonStyle(.plain)
+                .help("閉じる")
+            }
+            .frame(width: 160, height: 24)
+            .padding(.horizontal, 4)
+            .background(isActive ? Color.accentColor : Color(nsColor: .controlColor).opacity(0.15))
+            .foregroundStyle(isActive ? Color.white : Color.primary)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .draggable(pane.id) {
+                DraggedSubtabPreview(title: pane.title)
+            }
+            .dropDestination(for: PaneId.self) { items, location in
+                guard let dragged = items.first else { return false }
+                let after = location.x > 80
+                let changed = viewModel.moveSubtab(dragged: dragged, target: pane.id, after: after)
+                subtabDropTarget = nil
+                return changed
+            } isTargeted: { _ in }
+            .simultaneousGesture(TapGesture().onEnded {
+                viewModel.activatePane(pane.id, focus: true)
+            })
+            .onTapGesture {
+                viewModel.activatePane(pane.id, focus: true)
+            }
+            if let target = subtabDropTarget, target.paneID == pane.id, target.after {
+                RoundedRectangle(cornerRadius: 1).fill(Color.accentColor).frame(width: 2, height: 24)
+            }
+        }
+    }
+
+    private func addTabButton(highlighted: Bool, compact: Bool, id: String) -> some View {
+        FlowingLightButton(highlighted: highlighted) {
+            Button("URLからタブを一括追加") {
+                viewModel.showingAddTabDialog = true
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(compact ? .small : .large)
+            .tint(highlighted ? .flowingBlue.opacity(0.6) : .accentColor)
+        }
+        .id(id)
+    }
+
+    private var commonToolbar: some View {
+        let hasActive = viewModel.activePane != nil
+        let activeMuted = viewModel.activePane?.isMuted ?? false
+        let activePinned = viewModel.activePane?.isPinned ?? false
+        return HStack(spacing: 4) {
+            iconButton(systemImage: "chevron.left", help: "戻る", disabled: !hasActive) {
+                viewModel.activePane?.goBack()
+            }
+            iconButton(systemImage: "chevron.right", help: "進む", disabled: !hasActive) {
+                viewModel.activePane?.goForward()
+            }
+            iconButton(systemImage: "arrow.clockwise", help: "再読込", disabled: !hasActive) {
+                viewModel.activePane?.reload()
+            }
+            TextField("https://...", text: $addressText)
+                .textFieldStyle(.roundedBorder)
+                .frame(minWidth: 160, idealWidth: 320, maxWidth: 320)
+                .focused($addressFocused)
+                .onSubmit {
+                    viewModel.submitAddress(addressText)
+                    syncAddress(from: viewModel.activePane)
+                }
+                .accessibilityLabel("アドレスバー")
+            iconButton(systemImage: activeMuted ? "speaker.slash" : "speaker.wave.2",
+                       help: activeMuted ? "音声ON" : "ミュート", disabled: !hasActive) {
+                viewModel.toggleActiveMuted()
+            }
+            iconButton(systemImage: "xmark",
+                       help: activePinned ? "ピン留め中は閉じられません" : "閉じる",
+                       disabled: !hasActive || activePinned) {
+                viewModel.closeActivePane()
+            }
+        }
+    }
+
+    private func iconButton(systemImage: String, help: String, disabled: Bool = false,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+        }
+        .buttonStyle(.borderless)
+        .frame(width: 28, height: 24)
+        .contentShape(Rectangle())
+        .disabled(disabled)
+        .help(help)
+    }
+
+    // MARK: - 更新ピル
+
+    @ViewBuilder
+    private var updatePill: some View {
+        let controller = viewModel.updateController
+        if controller.isNotificationVisible {
+            switch controller.state {
+            case .checking:
+                pill(tint: .secondary) {
+                    ProgressView().controlSize(.small)
+                    Text("アップデートを確認中").font(.callout.weight(.medium))
+                }
+            case let .installing(phase):
+                pill(tint: .blue) {
+                    if let percent = phase.percent {
+                        ProgressView(value: percent, total: 100).controlSize(.small).frame(width: 20)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                    Text(phase.statusLabel(locale: viewModel.locale)).font(.callout.weight(.medium))
+                    if let percent = phase.percent {
+                        Text("\(Int(percent))%").font(.callout.weight(.medium)).frame(minWidth: 40, alignment: .trailing)
+                    }
+                }
+            case .failed:
+                pill(tint: .red) {
+                    Image(systemName: "exclamationmark.circle")
+                    Text("インストールに失敗").font(.callout.weight(.medium))
+                    Button("再実行") { viewModel.retryUpdate() }
+                        .buttonStyle(.borderedProminent).controlSize(.small).tint(.red)
+                }
+            case .available:
+                pill(tint: .orange) {
+                    Image(systemName: "arrow.down.circle")
+                    Text("アプリの更新が有ります").font(.callout.weight(.medium))
+                    Button("インストール") { viewModel.openUpdateDialog() }
+                        .buttonStyle(.borderedProminent).controlSize(.small).tint(.orange)
+                }
+            case .installed:
+                pill(tint: .green) {
+                    Image(systemName: "checkmark.circle")
+                    Text("アップデートが完了しました").font(.callout.weight(.medium))
+                    Button("再起動") { controller.relaunch() }
+                        .buttonStyle(.borderedProminent).controlSize(.small).tint(.green)
+                }
+            case .upToDate:
+                if controller.noUpdateVisible {
+                    pill(tint: .green) {
+                        Image(systemName: "checkmark.circle")
+                        Text("アップデートは有りません").font(.callout.weight(.medium))
+                    }
+                }
+            case .idle, .checkFailed:
+                EmptyView()
+            }
+        }
+    }
+
+    private func pill<Content: View>(tint: Color, @ViewBuilder content: () -> Content) -> some View {
+        let controller = viewModel.updateController
+        return HStack(spacing: 8) {
+            content()
+            if !controller.isBusy {
+                Button {
+                    controller.dismissNotification()
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 9))
+                        .frame(width: 16, height: 16)
+                        .background(tint.opacity(0.2))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(tint.opacity(0.12))
+        .overlay(Capsule().stroke(tint.opacity(0.4), lineWidth: 1))
+        .clipShape(Capsule())
+    }
+
+    // MARK: - メイン領域
+
+    @ViewBuilder
+    private var mainArea: some View {
+        if viewModel.panes.isEmpty {
+            ZStack {
+                Color(nsColor: .underPageBackgroundColor)
+                addTabButton(highlighted: true, compact: false, id: "add-tab-empty")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ZStack(alignment: .topLeading) {
+                // 表示していないペインは隠したまま保持する（音声停止を避ける）。
+                ForEach(viewModel.panes.filter { !viewModel.visiblePaneIDs.contains($0.id) }) { pane in
+                    WebViewPaneView(pane: pane, isActive: false)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .opacity(0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .id(pane.id)
+                }
+                visiblePanes
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private var visiblePanes: some View {
+        if viewModel.showsTiles {
+            TileGridView(viewModel: viewModel)
+        } else if let pane = viewModel.activePane {
+            paneContainer(pane, isActive: true)
+        } else {
+            Color(nsColor: .underPageBackgroundColor)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private func paneContainer(_ pane: TabPane, isActive: Bool) -> some View {
+        WebViewPaneView(pane: pane, isActive: isActive)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(isActive ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isActive ? 2 : 1)
+            )
+            .id(pane.id)
+    }
+}
+
+/// サブタブをタイル表示するグリッド。
+struct TileGridView: View {
+    @ObservedObject var viewModel: AppViewModel
+
+    var body: some View {
+        let subPanes = viewModel.subtabs.compactMap { viewModel.pane(id: $0) }
+        GeometryReader { geometry in
+            let layout = gridLayout(count: subPanes.count)
+            if layout.isEmpty {
+                Color.clear
+            } else {
+                let gap: CGFloat = 4
+                let rows = max(layout.map { $0.reduce(0) { $0 + $1.rowSpan } }.max() ?? 1, 1)
+                let unitHeight = (geometry.size.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
+                HStack(spacing: gap) {
+                    ForEach(Array(layout.enumerated()), id: \.offset) { _, column in
+                        VStack(spacing: gap) {
+                            ForEach(Array(column.enumerated()), id: \.offset) { _, cell in
+                                if subPanes.indices.contains(cell.tabIndex) {
+                                    let pane = subPanes[cell.tabIndex]
+                                    WebViewPaneView(pane: pane, isActive: pane.id == viewModel.activePaneID)
+                                        .frame(height: unitHeight * CGFloat(cell.rowSpan) + gap * CGFloat(cell.rowSpan - 1))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 6)
+                                                .stroke(pane.id == viewModel.activePaneID ? Color.accentColor : Color(nsColor: .separatorColor),
+                                                        lineWidth: pane.id == viewModel.activePaneID ? 2 : 1)
+                                        )
+                                        .id(pane.id)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(gap)
+            }
+        }
+        .background(Color(nsColor: .underPageBackgroundColor))
+    }
+}

@@ -45,7 +45,7 @@ fix: 配布版でyt-dlpの実行に失敗する問題を修正
 refactor: パス解決をPathServiceへ集約
 docs: リリースフローにConventional Commitsの規約を追記
 ci: Releaseワークフローにupdater用メタデータの生成を追加
-chore(deps): gpui-kitを更新
+chore(deps): 依存を更新
 ```
 
 ### 規約

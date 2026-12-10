@@ -1,0 +1,92 @@
+// 起動時に復元する設定の純粋ロジック。
+
+import Foundation
+
+/// 表示言語の選択。インデックスは設定ファイルの保存値と対応する。
+public enum AppLanguage: Equatable {
+    case automatic
+    case japanese
+    case english
+
+    public init(index: Int) {
+        switch index {
+        case 2: self = .english
+        case 1: self = .japanese
+        default: self = .automatic
+        }
+    }
+
+    public var index: Int {
+        switch self {
+        case .automatic: return 0
+        case .japanese: return 1
+        case .english: return 2
+        }
+    }
+
+    /// 明示指定時のロケール識別子。自動の場合は nil（OSの設定に従う）。
+    public var localeIdentifier: String? {
+        switch self {
+        case .automatic: return nil
+        case .japanese: return "ja_JP"
+        case .english: return "en_US"
+        }
+    }
+
+    /// 自動の場合にOSの優先言語から解決した言語。
+    public var resolved: AppLanguage {
+        switch self {
+        case .automatic:
+            let preferred = Locale.preferredLanguages.first?.lowercased() ?? ""
+            return preferred.hasPrefix("en") ? .english : .japanese
+        default: return self
+        }
+    }
+}
+/// 保存する設定値。ピン留めURLを保持し、外観・文字・言語の選択範囲は 0〜2 を前提とする。
+public struct AppSettings: Codable, Equatable {
+    public var pinnedURLs: [String]
+    public var appearanceIndex: Int
+    public var fontSizeIndex: Int
+    public var languageIndex: Int
+
+    public init(pinnedURLs: [String] = [], appearanceIndex: Int = 0, fontSizeIndex: Int = 1, languageIndex: Int = 1) {
+        self.pinnedURLs = pinnedURLs
+        self.appearanceIndex = appearanceIndex
+        self.fontSizeIndex = fontSizeIndex
+        self.languageIndex = languageIndex
+    }
+
+    /// 表示言語の選択。
+    public var language: AppLanguage { AppLanguage(index: languageIndex) }
+
+    private enum CodingKeys: String, CodingKey {
+        case pinnedURLs = "pinned_urls"
+        case appearanceIndex = "appearance_index"
+        case fontSizeIndex = "font_size_index"
+        case languageIndex = "language_index"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pinnedURLs = try c.decodeIfPresent([String].self, forKey: .pinnedURLs) ?? []
+        appearanceIndex = try c.decodeIfPresent(Int.self, forKey: .appearanceIndex) ?? 0
+        fontSizeIndex = try c.decodeIfPresent(Int.self, forKey: .fontSizeIndex) ?? 1
+        languageIndex = try c.decodeIfPresent(Int.self, forKey: .languageIndex) ?? 1
+    }
+
+    /// URLをピン留め一覧へ追加する。重複と上限は無視する。
+    public mutating func pinURL(_ url: String) {
+        if pinnedURLs.count >= maxPanes { return }
+        if !pinnedURLs.contains(url) { pinnedURLs.append(url) }
+    }
+
+    /// URLをピン留め一覧から取り除く。
+    public mutating func unpinURL(_ url: String) {
+        pinnedURLs.removeAll { $0 == url }
+    }
+
+    public func isPinned(_ url: String) -> Bool {
+        pinnedURLs.contains(url)
+    }
+}

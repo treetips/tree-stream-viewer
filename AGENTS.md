@@ -2,7 +2,7 @@
 
 ## プロジェクト概要
 
-- [GPUI](https://gpui-ce.github.io/) と [GPUI Kit](https://gpui-kit.com/) によるデスクトップアプリケーション。
+- [SwiftUI](https://developer.apple.com/documentation/swiftui) によるデスクトップアプリケーション。
 - YouTube等のライブ配信を副窓で閲覧するアプリ。
 
 ## 共通
@@ -22,12 +22,11 @@
 ## ビルド・テスト・検証方法
 
 - ソースコードの変更後は必ず以下を実行する。
-  - `clippy` でlintを実行してコーディング規約を守っていない部分を修正する。
-  - lint後に `rustfmt` でフォーマットする。
-  - フォーマット後はビルドしてコンパイルエラーが無いことを確認する。
+  - `xcodebuild` でビルドしてコンパイルエラーが無いことを確認する。
+  - `xcodebuild test` でテストを実行する。
 - markdownを修正した場合は `rumdl` でフォーマットしてlintチェックし、エラーが有れば修正する。
 - 検証のためにアプリを起動した場合、検証終了後は必ずアプリを終了する。
-- PRを作成する前に [コードレビュー](./docs/design/code-review.md) する。レビュー対象はRust関連のみで `.md` 等のドキュメントは不要。
+- PRを作成する前に [コードレビュー](./docs/design/code-review.md) する。レビュー対象はSwift関連のみで `.md` 等のドキュメントは不要。
 
 ## コーディング規約
 

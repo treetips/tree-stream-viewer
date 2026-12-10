@@ -1,0 +1,65 @@
+// JSONファイルによる設定の保管実装。
+
+import Foundation
+
+/// 設定JSONのパスを持つ保管実装。
+public final class JsonSettingsStore: SettingsStore {
+    public let path: URL
+
+    public init(path: URL) {
+        self.path = path
+    }
+
+    /// 既定の保存先（~/.config/tree-stream-viewer/settings.json）。
+    public convenience init() {
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        self.init(path: home.appendingPathComponent(".config/tree-stream-viewer/settings.json"))
+    }
+
+    /// 読み込んだ設定を正規化する。無効なURLは落とし、範囲外の選択は既定へ戻す。
+    public static func sanitize(_ settings: AppSettings) -> AppSettings {
+        var pinned: [String] = []
+        for raw in settings.pinnedURLs {
+            if pinned.count >= maxPanes { break }
+            if case let .success(normalized) = normalizeUserURL(raw), !pinned.contains(normalized) {
+                pinned.append(normalized)
+            }
+        }
+        return AppSettings(
+            pinnedURLs: pinned,
+            appearanceIndex: clampIndex(settings.appearanceIndex, defaultValue: 0),
+            fontSizeIndex: clampIndex(settings.fontSizeIndex, defaultValue: 1),
+            languageIndex: clampIndex(settings.languageIndex, defaultValue: 1)
+        )
+    }
+
+    private static func clampIndex(_ index: Int, defaultValue: Int) -> Int {
+        (0...2).contains(index) ? index : defaultValue
+    }
+
+    public func load() -> AppSettings {
+        guard let data = try? Data(contentsOf: path) else { return AppSettings() }
+        let decoder = JSONDecoder()
+        guard let decoded = try? decoder.decode(AppSettings.self, from: data) else {
+            NSLog("[settings] 読み取れませんでした: %@", path.path)
+            return AppSettings()
+        }
+        return Self.sanitize(decoded)
+    }
+
+    public func save(_ settings: AppSettings) {
+        let sanitized = Self.sanitize(settings)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(sanitized) else { return }
+        do {
+            try FileManager.default.createDirectory(
+                at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+            var out = data
+            out.append(0x0A)
+            try out.write(to: path, options: .atomic)
+        } catch {
+            NSLog("[settings] 保存できませんでした: %@", error.localizedDescription)
+        }
+    }
+}

@@ -10,13 +10,11 @@
 
 `.github/workflows/ci.yml` が `main` への push と Pull Request で次を確認します。
 
-- `rust-toolchain.toml` に固定した Rust の導入
-- `cargo fmt --all -- --check`
-- `cargo clippy --all-targets --locked -- -D warnings`
-- `cargo test --locked`
-- `cargo build --locked`
+- Xcode プロジェクトのテスト実行（ビルドも兼ねます）
 
-対象は Rust ソース・アセット・`Cargo.toml`・`Cargo.lock`・`rust-toolchain.toml`・CI と Release のワークフローです。
+対象は Swift ソース・Xcode プロジェクト・Xcode バージョン固定ファイル・CI と Release のワークフローです。
+
+Xcode のバージョンは `.xcode-version` に固定し、CI と Release で同じ Xcode を選択します。DerivedData は GitHub Actions のキャッシュに保存し、CI と Release で同一のキー・配置で共有します。これにより、前回のビルド成果物を復元して変更箇所だけを再ビルドします。
 
 ## アプリ本体のリリースフロー
 
@@ -24,14 +22,10 @@
 
 1. GitHub の **Actions** タブで **Release** を選ぶ。
 2. **Run workflow** を押し、`bump`（`major` / `minor` / `patch`）を選ぶ。
-   - 初回リリース（`v*` タグが無い場合）は `Cargo.toml` のバージョンをそのまま使います。
+   - 初回リリース（`v*` タグが無い場合）は Xcode プロジェクトのバージョンをそのまま使います。
 3. 最新の `v*` タグと `bump` から次のバージョンを算出し、同じタグが無いことを確認します。
-4. `cargo test --locked` と `cargo build --release --locked` を実行します。
-   - 表示バージョンは `TSV_APP_VERSION` としてビルド時に注入します。
-5. `TreeStreamViewer.app` を組み立てます。
-   - `Contents/MacOS/tree-stream-viewer`
-   - `Contents/Info.plist`
-   - `Contents/Resources/LICENSE`
+4. テストと Release ビルドを実行し、表示バージョンはビルド設定として注入します。
+5. `TreeStreamViewer.app` を配布用に組み立てます。
 6. ad-hoc 署名して `.app` を ZIP 化し、SHA-256 を計算します。
 7. `update-info.json` を生成し、ZIP・チェックサム・ライセンスと一緒に添付します。
 8. Git タグ（`vX.Y.Z`）を作成・push し、GitHub Release を作成します。

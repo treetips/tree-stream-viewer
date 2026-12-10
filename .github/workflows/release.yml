@@ -22,15 +22,15 @@ concurrency:
 
 env:
   REPO_URL: https://github.com/treetips/tree-stream-viewer
-  MACOSX_DEPLOYMENT_TARGET: '13.0'
+  MACOSX_DEPLOYMENT_TARGET: '14.0'
   APP_NAME: 'TreeStreamViewer'
-  BIN_NAME: tree-stream-viewer
   BUNDLE_ID: com.treetips.tree-stream-viewer
 
 jobs:
   release:
     name: Build & Create Release
     runs-on: macos-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -45,25 +45,35 @@ jobs:
           echo "::error::Release は main ブランチから実行してください。"
           exit 1
 
-      - name: Install Rust toolchain
-        run: rustup show
-
-      - name: Show Rust version
+      # `.xcode-version` に固定したXcodeを選択する（CIと同一）。
+      - name: Select Xcode version
         run: |
-          rustc --version
-          cargo --version
+          VERSION="$(cat .xcode-version)"
+          echo "Required Xcode version: $VERSION"
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "/Applications/Xcode_${VERSION}.app/Contents/Developer"
 
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          swift --version
+
+      # DerivedDataをキャッシュする。CIと同一のキー・パスにし、
+      # CIで保存されたキャッシュを復元して差分だけを再ビルドする。
+      # テスト（Debug）とリリースビルド（Release）で同じ
+      # `-derivedDataPath` を使い、ランナー内でも成果物を共有する。
+      - name: Cache DerivedData
+        uses: actions/cache@v6
         with:
-          key: release
-          cache-on-failure: true
+          path: build/DerivedData
+          key: ${{ runner.os }}-deriveddata-${{ hashFiles('.xcode-version', 'TreeStreamViewer.xcodeproj/project.pbxproj', 'TreeStreamViewer/**/*.swift', 'TreeStreamViewerTests/**/*.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-deriveddata-
 
       # ------------------------------------------------------------
       # バージョン算出
       # 最新の v* タグと bump 指定から次のバージョンを決める。
-      # Cargo.toml は開発用のバージョンのままにし、リリースビルド
-      # だけ TSV_APP_VERSION で表示バージョンを差し替える。
+      # 初回リリースは .xcodeproj の MARKETING_VERSION をそのまま使う。
       # ------------------------------------------------------------
       - name: Compute version
         id: version
@@ -74,7 +84,7 @@ jobs:
           if [[ -n "$LATEST_TAG" ]]; then
             CURRENT="${LATEST_TAG#v}"
           else
-            CURRENT="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+            CURRENT="$(grep -m1 'MARKETING_VERSION =' TreeStreamViewer.xcodeproj/project.pbxproj | sed 's/.*= //;s/;//;s/"//g' | tr -d ' ')"
           fi
           if ! [[ "$CURRENT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Current version is not semver: $CURRENT"
@@ -82,7 +92,6 @@ jobs:
           fi
 
           if [[ -z "$LATEST_TAG" ]]; then
-            # 初回リリースは Cargo.toml のバージョンをそのまま使う。
             NEW_VERSION="$CURRENT"
           else
             IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
@@ -111,12 +120,13 @@ jobs:
           fi
 
       - name: Run tests
-        run: cargo test --locked
+        run: xcodebuild -project TreeStreamViewer.xcodeproj -scheme TreeStreamViewer -configuration Debug -derivedDataPath "$GITHUB_WORKSPACE/build/DerivedData" test CODE_SIGNING_ALLOWED=NO
 
       - name: Build release
-        env:
-          TSV_APP_VERSION: ${{ steps.version.outputs.version }}
-        run: cargo build --release --locked
+        run: |
+          xcodebuild -project TreeStreamViewer.xcodeproj -scheme TreeStreamViewer -configuration Release -derivedDataPath "$GITHUB_WORKSPACE/build/DerivedData" build \
+            CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="${{ steps.version.outputs.version }}"
 
       # ------------------------------------------------------------
       # .app の組み立て
@@ -128,58 +138,19 @@ jobs:
           set -euo pipefail
           export COPYFILE_DISABLE=1
           VERSION="${{ steps.version.outputs.version }}"
+          SRC_APP="$GITHUB_WORKSPACE/build/DerivedData/Build/Products/Release/TreeStreamViewer.app"
+          if [[ ! -d "$SRC_APP" ]]; then
+            echo "::error::App not found at $SRC_APP"
+            exit 1
+          fi
           APP="$RUNNER_TEMP/${APP_NAME}.app"
           DIST="$GITHUB_WORKSPACE/dist-release"
           rm -rf "$APP" "$DIST"
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$DIST"
-
-          BIN="target/release/${BIN_NAME}"
-          if [[ ! -x "$BIN" ]]; then
-            echo "::error::Release binary not found: $BIN"
-            exit 1
-          fi
-          cp "$BIN" "$APP/Contents/MacOS/${BIN_NAME}"
+          mkdir -p "$RUNNER_TEMP" "$DIST"
+          cp -R "$SRC_APP" "$APP"
           cp LICENSE "$APP/Contents/Resources/LICENSE"
-
-          cat > "$APP/Contents/Info.plist" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleDevelopmentRegion</key>
-            <string>ja</string>
-            <key>CFBundleDisplayName</key>
-            <string>${APP_NAME}</string>
-            <key>CFBundleExecutable</key>
-            <string>${BIN_NAME}</string>
-            <key>CFBundleIdentifier</key>
-            <string>${BUNDLE_ID}</string>
-            <key>CFBundleInfoDictionaryVersion</key>
-            <string>6.0</string>
-            <key>CFBundleName</key>
-            <string>${APP_NAME}</string>
-            <key>CFBundlePackageType</key>
-            <string>APPL</string>
-            <key>CFBundleShortVersionString</key>
-            <string>${VERSION}</string>
-            <key>CFBundleVersion</key>
-            <string>${VERSION}</string>
-            <key>LSApplicationCategoryType</key>
-            <string>public.app-category.entertainment</string>
-            <key>LSMinimumSystemVersion</key>
-            <string>13.0</string>
-            <key>NSHighResolutionCapable</key>
-            <true/>
-            <key>NSHumanReadableCopyright</key>
-            <string>Copyright @2026 treetips</string>
-            <key>NSPrincipalClass</key>
-            <string>NSApplication</string>
-          </dict>
-          </plist>
-          EOF
           plutil -lint "$APP/Contents/Info.plist"
 
-          # 署名（Developer ID 未取得のため ad-hoc）。
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
 
@@ -191,11 +162,10 @@ jobs:
           cat > "$DIST/update-info.json" <<EOF
           {
             "version": "${VERSION}",
-            "url": "${REPO_URL}/releases/download/v${VERSION}/${ZIP_NAME}",
+            "url": "https://github.com/treetips/tree-stream-viewer/releases/download/v${VERSION}/${ZIP_NAME}",
             "sha256": "${ZIP_SHA256}"
           }
           EOF
-
           (
             cd "$DIST"
             shasum -a 256 "$ZIP_NAME" update-info.json LICENSE > SHA256SUMS.txt

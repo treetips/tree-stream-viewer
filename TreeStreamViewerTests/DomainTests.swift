@@ -1,0 +1,178 @@
+import XCTest
+@testable import TreeStreamViewer
+
+final class DomainTests: XCTestCase {
+    func testAdjacentIndex() {
+        XCTAssertEqual(adjacentIndex(current: 0, count: 3, forward: true), 1)
+        XCTAssertEqual(adjacentIndex(current: 1, count: 3, forward: false), 0)
+        XCTAssertEqual(adjacentIndex(current: 2, count: 3, forward: true), 0)
+        XCTAssertEqual(adjacentIndex(current: 0, count: 3, forward: false), 2)
+        XCTAssertEqual(adjacentIndex(current: nil, count: 3, forward: true), 0)
+        XCTAssertEqual(adjacentIndex(current: nil, count: 3, forward: false), 2)
+        XCTAssertNil(adjacentIndex(current: nil, count: 0, forward: true))
+    }
+
+    func testTabPosition() {
+        XCTAssertEqual(tabPositionTarget(position: 1, pinnedCount: 1, subtabCount: 3), .pinned(0))
+        XCTAssertEqual(tabPositionTarget(position: 2, pinnedCount: 1, subtabCount: 3), .group)
+        XCTAssertEqual(tabPositionTarget(position: 3, pinnedCount: 1, subtabCount: 3), .subtab(0))
+        XCTAssertEqual(tabPositionTarget(position: 2, pinnedCount: 2, subtabCount: 1), .pinned(1))
+        XCTAssertEqual(tabPositionTarget(position: 3, pinnedCount: 2, subtabCount: 1), .group)
+        XCTAssertNil(tabPositionTarget(position: 1, pinnedCount: 0, subtabCount: 0))
+        XCTAssertNil(tabPositionTarget(position: 0, pinnedCount: 2, subtabCount: 2))
+        XCTAssertNil(tabPositionTarget(position: 9, pinnedCount: 1, subtabCount: 1))
+    }
+
+    func testReorderSubtabs() {
+        var order = [PaneId(1), PaneId(2), PaneId(3), PaneId(4)]
+        XCTAssertTrue(reorderSubtabs(&order, dragged: PaneId(1), target: PaneId(3), after: true))
+        XCTAssertEqual(order, [PaneId(2), PaneId(3), PaneId(1), PaneId(4)])
+        XCTAssertTrue(reorderSubtabs(&order, dragged: PaneId(4), target: PaneId(2), after: false))
+        XCTAssertEqual(order, [PaneId(4), PaneId(2), PaneId(3), PaneId(1)])
+    }
+
+    func testReorderUnchanged() {
+        var order = [PaneId(1), PaneId(2), PaneId(3)]
+        XCTAssertFalse(reorderSubtabs(&order, dragged: PaneId(2), target: PaneId(2), after: true))
+        XCTAssertFalse(reorderSubtabs(&order, dragged: PaneId(1), target: PaneId(2), after: false))
+        XCTAssertFalse(reorderSubtabs(&order, dragged: PaneId(9), target: PaneId(1), after: true))
+        XCTAssertEqual(order, [PaneId(1), PaneId(2), PaneId(3)])
+    }
+
+    func testGridRowCountAndColumns() {
+        XCTAssertEqual(gridRowCount(count: 1), 1)
+        XCTAssertEqual(gridRowCount(count: 4), 1)
+        XCTAssertEqual(gridRowCount(count: 5), 2)
+        XCTAssertEqual(gridRowCount(count: 8), 2)
+        XCTAssertEqual(gridRowCount(count: 9), 3)
+        XCTAssertEqual(gridRowCount(count: 12), 3)
+        XCTAssertEqual(gridColumns(count: 4), 4)
+        XCTAssertEqual(gridColumns(count: 5), 3)
+        XCTAssertEqual(gridColumns(count: 7), 4)
+        XCTAssertEqual(gridColumns(count: 12), 4)
+    }
+
+    func testGridLayoutMerges() {
+        XCTAssertEqual(gridLayout(count: 5), [
+            [GridCell(tabIndex: 0, rowSpan: 1), GridCell(tabIndex: 1, rowSpan: 1)],
+            [GridCell(tabIndex: 2, rowSpan: 1), GridCell(tabIndex: 3, rowSpan: 1)],
+            [GridCell(tabIndex: 4, rowSpan: 2)],
+        ])
+        XCTAssertEqual(gridLayout(count: 10).last, [GridCell(tabIndex: 9, rowSpan: 3)])
+        XCTAssertEqual(gridLayout(count: 1), [[GridCell(tabIndex: 0, rowSpan: 1)]])
+        XCTAssertTrue(gridLayout(count: 0).isEmpty)
+    }
+
+    func testGridLayoutCoversAll() {
+        for count in 1...12 {
+            let layout = gridLayout(count: count)
+            let seen = layout.flatMap { $0.map { $0.tabIndex } }.sorted()
+            XCTAssertEqual(seen, Array(0..<count), "count \(count)")
+            for column in layout {
+                XCTAssertEqual(column.reduce(0) { $0 + $1.rowSpan }, gridRowCount(count: count))
+            }
+        }
+    }
+
+    func testNormalizeUserURL() {
+        XCTAssertEqual(try? normalizeUserURL("www.youtube.com/watch?v=abc").get(), "https://www.youtube.com/watch?v=abc")
+        XCTAssertEqual(try? normalizeUserURL("http://example.com/live").get(), "https://example.com/live")
+        if case .failure = normalizeUserURL("  ") {} else { XCTFail("empty should fail") }
+        if case .failure = normalizeUserURL("file:///etc/hosts") {} else { XCTFail("file should fail") }
+    }
+
+    func testFaviconAndNavigation() {
+        XCTAssertEqual(faviconURL(for: "https://www.youtube.com/watch?v=abc"), "https://www.youtube.com/favicon.ico")
+        XCTAssertNil(faviconURL(for: "not a url"))
+        XCTAssertTrue(isAllowedNavigation("https://www.youtube.com/"))
+        XCTAssertTrue(isAllowedNavigation("about:blank"))
+        XCTAssertFalse(isAllowedNavigation("http://example.com/"))
+        XCTAssertFalse(isAllowedNavigation("file:///etc/hosts"))
+    }
+
+    func testSettingsPin() {
+        var settings = AppSettings()
+        settings.pinURL("https://example.com/live")
+        settings.pinURL("https://example.com/live")
+        XCTAssertEqual(settings.pinnedURLs.count, 1)
+        XCTAssertTrue(settings.isPinned("https://example.com/live"))
+        settings.unpinURL("https://example.com/live")
+        XCTAssertTrue(settings.pinnedURLs.isEmpty)
+        XCTAssertEqual(AppSettings().appearanceIndex, 0)
+        XCTAssertEqual(AppSettings().fontSizeIndex, 1)
+        XCTAssertEqual(AppSettings().languageIndex, 1)
+    }
+
+    func testFontRemSize() {
+        XCTAssertEqual(fontRemSize(index: 0), 14)
+        XCTAssertEqual(fontRemSize(index: 1), 16)
+        XCTAssertEqual(fontRemSize(index: 2), 18)
+        XCTAssertEqual(fontRemSize(index: 9), 16)
+    }
+
+    func testVersionParse() {
+        XCTAssertEqual(AppVersionNumber(parse: "v1.2.3"), AppVersionNumber(major: 1, minor: 2, patch: 3))
+        XCTAssertNil(AppVersionNumber(parse: "1.2"))
+        XCTAssertGreaterThan(AppVersionNumber(parse: "1.10.0")!, AppVersionNumber(parse: "1.9.9")!)
+    }
+
+    func testUserAgentAndScripts() {
+        XCTAssertTrue(webViewUserAgent.contains("Version/"))
+        XCTAssertTrue(webViewUserAgent.contains("Safari/605.1.15"))
+        XCTAssertFalse(webViewUserAgent.contains("Chrome/"))
+        XCTAssertTrue(WebViewScripts.uiScript.contains("e.metaKey || e.button === 1"))
+        XCTAssertTrue(WebViewScripts.muteScript(muted: true).contains("window.__tsvMuted = true"))
+        XCTAssertTrue(WebViewScripts.muteScript(muted: true).contains("const muted = window.__tsvMuted"))
+        XCTAssertTrue(WebViewScripts.muteScript(muted: false).contains("targetMuted"))
+    }
+
+    func testMenuLocalization() {
+        let original = ContextMenuLocalizer.language
+        defer { ContextMenuLocalizer.language = original }
+        ContextMenuLocalizer.language = .japanese
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Copy", action: Selector("copy:")), "コピー")
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Open Link in New Window", action: nil), "新しいウィンドウでリンクを開く")
+        XCTAssertNil(ContextMenuLocalizer.localizedTitle("Unknown", action: nil))
+    }
+
+    func testAppLanguageMapping() {
+        XCTAssertEqual(AppLanguage(index: 0), .automatic)
+        XCTAssertEqual(AppLanguage(index: 1), .japanese)
+        XCTAssertEqual(AppLanguage(index: 2), .english)
+        XCTAssertEqual(AppLanguage(index: 9), .automatic)
+        XCTAssertEqual(AppLanguage.english.index, 2)
+        XCTAssertEqual(AppLanguage.english.localeIdentifier, "en_US")
+        XCTAssertEqual(AppLanguage.japanese.localeIdentifier, "ja_JP")
+        XCTAssertNil(AppLanguage.automatic.localeIdentifier)
+        XCTAssertEqual(AppSettings(languageIndex: 2).language, .english)
+    }
+
+    func testAppearanceColorSchemeMapping() {
+        XCTAssertNil(appearanceColorScheme(index: 0))
+        XCTAssertEqual(appearanceColorScheme(index: 1), .light)
+        XCTAssertEqual(appearanceColorScheme(index: 2), .dark)
+        XCTAssertNil(appearanceColorScheme(index: 9))
+    }
+
+    func testLocalizedStringEnglish() {
+        let en = Locale(identifier: "en_US")
+        XCTAssertEqual(localizedString("設定", locale: en), "Settings")
+        XCTAssertEqual(localizedString("ダウンロード %lld%%", locale: en, args: 42), "Downloading 42%")
+        XCTAssertEqual(localizedString("設定", locale: Locale(identifier: "ja_JP")), "設定")
+    }
+
+    func testMenuLocalizationEnglish() {
+        let original = ContextMenuLocalizer.language
+        defer { ContextMenuLocalizer.language = original }
+        ContextMenuLocalizer.language = .english
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Copy", action: Selector("copy:")), "Copy")
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("コピー", action: nil), "Copy")
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Open Link in New Window", action: nil), "Open Link in New Window")
+    }
+
+    func testWebEditingShortcut() {
+        XCTAssertEqual(WebEditingShortcut.action(characters: "v", alt: false, shift: false), Selector("paste:"))
+        XCTAssertEqual(WebEditingShortcut.action(characters: "Z", alt: false, shift: true), Selector("redo:"))
+        XCTAssertNil(WebEditingShortcut.action(characters: "v", alt: true, shift: false))
+    }
+}

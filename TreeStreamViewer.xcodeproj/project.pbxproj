@@ -1,0 +1,357 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+/* Begin PBXBuildFile section */
+		000000000000000000000002 /* AppView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000001 /* AppView.swift */; };
+		000000000000000000000004 /* Dialogs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000003 /* Dialogs.swift */; };
+		000000000000000000000006 /* TreeStreamViewerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000005 /* TreeStreamViewerApp.swift */; };
+		000000000000000000000008 /* AppInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000007 /* AppInfo.swift */; };
+		00000000000000000000000A /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000009 /* AppSettings.swift */; };
+		00000000000000000000000C /* GridLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000B /* GridLayout.swift */; };
+		00000000000000000000000E /* Pane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000D /* Pane.swift */; };
+		000000000000000000000010 /* URLPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000F /* URLPolicy.swift */; };
+		000000000000000000000012 /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000011 /* AppUpdater.swift */; };
+		000000000000000000000014 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000013 /* SettingsStore.swift */; };
+		000000000000000000000016 /* AppViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000015 /* AppViewModel.swift */; };
+		000000000000000000000018 /* TabPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000017 /* TabPane.swift */; };
+		00000000000000000000001A /* SharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000019 /* SharedViews.swift */; };
+		00000000000000000000001C /* UpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001B /* UpdateController.swift */; };
+		00000000000000000000001E /* GitHubAppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001D /* GitHubAppUpdater.swift */; };
+		000000000000000000000020 /* JsonSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001F /* JsonSettingsStore.swift */; };
+		000000000000000000000022 /* MacOSNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000021 /* MacOSNative.swift */; };
+		000000000000000000000024 /* WebViewPaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023 /* WebViewPaneView.swift */; };
+		000000000000000000000026 /* DomainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000025 /* DomainTests.swift */; };
+		000000000000000000000028 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000027 /* SettingsStoreTests.swift */; };
+		00000000000000000000002A /* UpdaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000029 /* UpdaterTests.swift */; };
+		00000000000000000000002C /* UpdateControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002B /* UpdateControllerTests.swift */; };
+		000000000000000000000031 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002F /* WebKit.framework */; };
+		000000000000000000000032 /* CryptoKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000030 /* CryptoKit.framework */; };
+		000000000000000000000051 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000050 /* Localizable.xcstrings */; };
+/* End PBXBuildFile section */
+/* Begin PBXContainerItemProxy section */
+		00000000000000000000004E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000035 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000033;
+			remoteInfo = TreeStreamViewer;
+		};
+/* End PBXContainerItemProxy section */
+/* Begin PBXFileReference section */
+		000000000000000000000001 /* AppView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppView.swift"; sourceTree = "<group>"; };
+		000000000000000000000003 /* Dialogs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Dialogs.swift"; sourceTree = "<group>"; };
+		000000000000000000000005 /* TreeStreamViewerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TreeStreamViewerApp.swift"; sourceTree = "<group>"; };
+		000000000000000000000007 /* AppInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppInfo.swift"; sourceTree = "<group>"; };
+		000000000000000000000009 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppSettings.swift"; sourceTree = "<group>"; };
+		00000000000000000000000B /* GridLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GridLayout.swift"; sourceTree = "<group>"; };
+		00000000000000000000000D /* Pane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Pane.swift"; sourceTree = "<group>"; };
+		00000000000000000000000F /* URLPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "URLPolicy.swift"; sourceTree = "<group>"; };
+		000000000000000000000011 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppUpdater.swift"; sourceTree = "<group>"; };
+		000000000000000000000013 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsStore.swift"; sourceTree = "<group>"; };
+		000000000000000000000015 /* AppViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppViewModel.swift"; sourceTree = "<group>"; };
+		000000000000000000000017 /* TabPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TabPane.swift"; sourceTree = "<group>"; };
+		000000000000000000000019 /* SharedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SharedViews.swift"; sourceTree = "<group>"; };
+		00000000000000000000001B /* UpdateController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UpdateController.swift"; sourceTree = "<group>"; };
+		00000000000000000000001D /* GitHubAppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GitHubAppUpdater.swift"; sourceTree = "<group>"; };
+		00000000000000000000001F /* JsonSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JsonSettingsStore.swift"; sourceTree = "<group>"; };
+		000000000000000000000021 /* MacOSNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacOSNative.swift"; sourceTree = "<group>"; };
+		000000000000000000000023 /* WebViewPaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebViewPaneView.swift"; sourceTree = "<group>"; };
+		000000000000000000000025 /* DomainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DomainTests.swift"; sourceTree = "<group>"; };
+		000000000000000000000027 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsStoreTests.swift"; sourceTree = "<group>"; };
+		000000000000000000000029 /* UpdaterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UpdaterTests.swift"; sourceTree = "<group>"; };
+		00000000000000000000002B /* UpdateControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UpdateControllerTests.swift"; sourceTree = "<group>"; };
+		00000000000000000000002D /* TreeStreamViewer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TreeStreamViewer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		00000000000000000000002E /* TreeStreamViewerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TreeStreamViewerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		00000000000000000000002F /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		000000000000000000000030 /* CryptoKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CryptoKit.framework; path = System/Library/Frameworks/CryptoKit.framework; sourceTree = SDKROOT; };
+		000000000000000000000050 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000000000040 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (000000000000000000000031, 000000000000000000000032, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000043 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+/* Begin PBXGroup section */
+		000000000000000000000036 /* App */ = {
+			isa = PBXGroup;
+			children = (000000000000000000000001, 000000000000000000000003, 000000000000000000000005, );
+			path = App;
+			sourceTree = "<group>";
+		};
+		000000000000000000000037 /* Domain */ = {
+			isa = PBXGroup;
+			children = (000000000000000000000007, 000000000000000000000009, 00000000000000000000000B, 00000000000000000000000D, 00000000000000000000000F, );
+			path = Domain;
+			sourceTree = "<group>";
+		};
+		000000000000000000000038 /* Application */ = {
+			isa = PBXGroup;
+			children = (000000000000000000000011, 000000000000000000000013, );
+			path = Application;
+			sourceTree = "<group>";
+		};
+		000000000000000000000039 /* Presentation */ = {
+			isa = PBXGroup;
+			children = (000000000000000000000015, 000000000000000000000017, 000000000000000000000019, 00000000000000000000001B, );
+			path = Presentation;
+			sourceTree = "<group>";
+		};
+		00000000000000000000003A /* Infrastructure */ = {
+			isa = PBXGroup;
+			children = (00000000000000000000001D, 00000000000000000000001F, 000000000000000000000021, 000000000000000000000023, );
+			path = Infrastructure;
+			sourceTree = "<group>";
+		};
+		00000000000000000000003B /* TreeStreamViewer */ = {
+			isa = PBXGroup;
+			children = (000000000000000000000036, 000000000000000000000037, 000000000000000000000038, 000000000000000000000039, 00000000000000000000003A, 000000000000000000000050, );
+			path = TreeStreamViewer;
+			sourceTree = "<group>";
+		};
+		00000000000000000000003C /* TreeStreamViewerTests */ = {
+			isa = PBXGroup;
+			children = (000000000000000000000025, 000000000000000000000027, 000000000000000000000029, 00000000000000000000002B, );
+			path = TreeStreamViewerTests;
+			sourceTree = "<group>";
+		};
+		00000000000000000000003D /* Products */ = {
+			isa = PBXGroup;
+			children = (00000000000000000000002D, 00000000000000000000002E, );
+			sourceTree = "<group>";
+		};
+		00000000000000000000003E /* root */ = {
+			isa = PBXGroup;
+			children = (00000000000000000000003D, 00000000000000000000003B, 00000000000000000000003C, );
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+/* Begin PBXNativeTarget section */
+		000000000000000000000033 /* TreeStreamViewer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000046;
+			buildPhases = (00000000000000000000003F, 000000000000000000000040, 000000000000000000000041, );
+			buildRules = ();
+			dependencies = ();
+			name = TreeStreamViewer;
+			productName = TreeStreamViewer;
+			productReference = 00000000000000000000002D;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000034 /* TreeStreamViewerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000047;
+			buildPhases = (000000000000000000000042, 000000000000000000000043, 000000000000000000000044, );
+			buildRules = ();
+			dependencies = (00000000000000000000004F, );
+			name = TreeStreamViewerTests;
+			productName = TreeStreamViewerTests;
+			productReference = 00000000000000000000002E;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+/* Begin PBXProject section */
+		000000000000000000000035 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					000000000000000000000033 = { CreatedOnToolsVersion = 16.0; };
+					000000000000000000000034 = { CreatedOnToolsVersion = 16.0; TestTargetID = 000000000000000000000033; };
+				};
+			};
+			buildConfigurationList = 000000000000000000000045;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ja;
+			hasScannedForEncodings = 0;
+			knownRegions = (ja, en, Base, );
+			mainGroup = 00000000000000000000003E;
+			productRefGroup = 00000000000000000000003D;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (000000000000000000000033, 000000000000000000000034, );
+		};
+/* End PBXProject section */
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000000000041 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (000000000000000000000051, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000044 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+/* Begin PBXSourcesBuildPhase section */
+		00000000000000000000003F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (000000000000000000000002, 000000000000000000000004, 000000000000000000000006, 000000000000000000000008, 00000000000000000000000A, 00000000000000000000000C, 00000000000000000000000E, 000000000000000000000010, 000000000000000000000012, 000000000000000000000014, 000000000000000000000016, 000000000000000000000018, 00000000000000000000001A, 00000000000000000000001C, 00000000000000000000001E, 000000000000000000000020, 000000000000000000000022, 000000000000000000000024, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000042 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (000000000000000000000026, 000000000000000000000028, 00000000000000000000002A, 00000000000000000000002C, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+/* Begin PBXTargetDependency section */
+		00000000000000000000004F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000033;
+			targetProxy = 00000000000000000000004E;
+		};
+/* End PBXTargetDependency section */
+/* Begin XCBuildConfiguration section */
+		000000000000000000000048 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf";
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		000000000000000000000049 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		00000000000000000000004A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 0.1.0;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TreeStreamViewer;
+				INFOPLIST_KEY_CFBundleName = TreeStreamViewer;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright @2026 treetips";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.treetips.tree-stream-viewer;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		00000000000000000000004B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 0.1.0;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TreeStreamViewer;
+				INFOPLIST_KEY_CFBundleName = TreeStreamViewer;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright @2026 treetips";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.treetips.tree-stream-viewer;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		00000000000000000000004C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.treetips.tree-stream-viewer.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TreeStreamViewer.app/Contents/MacOS/TreeStreamViewer";
+			};
+			name = Debug;
+		};
+		00000000000000000000004D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.treetips.tree-stream-viewer.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TreeStreamViewer.app/Contents/MacOS/TreeStreamViewer";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+/* Begin XCConfigurationList section */
+		000000000000000000000045 /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (000000000000000000000048, 000000000000000000000049, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000046 /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (00000000000000000000004A, 00000000000000000000004B, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000047 /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (00000000000000000000004C, 00000000000000000000004D, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000035 /* Project object */;
+}

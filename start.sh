@@ -5,28 +5,27 @@
 # 使い方:
 #   ./start.sh             # デバッグビルドで起動
 #   ./start.sh --release   # リリースビルドで起動
-#
-# GPUI はネイティブのデスクトップアプリなので、ビルドしたバイナリをそのまま起動する。
-# アプリのウィンドウを閉じるとこのスクリプトも終了する。
 set -eu
 
 cd "$(dirname "$0")"
 
-PROFILE="debug"
-CARGO_ARGS=""
+CONFIGURATION="Debug"
 if [ "${1:-}" = "--release" ]; then
-    PROFILE="release"
-    CARGO_ARGS="--release"
+    CONFIGURATION="Release"
 fi
 
-if ! command -v cargo >/dev/null 2>&1; then
-    echo "error: cargo が見つかりません。Rust をインストールしてください。" >&2
+if ! command -v xcodebuild >/dev/null 2>&1; then
+    echo "error: xcodebuild が見つかりません。Xcode をインストールしてください。" >&2
     exit 1
 fi
 
-echo "==> Building (${PROFILE})..."
-# shellcheck disable=SC2086
-cargo build ${CARGO_ARGS}
+echo "==> Building (${CONFIGURATION})..."
+xcodebuild -project TreeStreamViewer.xcodeproj -scheme TreeStreamViewer -configuration "${CONFIGURATION}" build CODE_SIGNING_ALLOWED=NO
+
+APP_PATH="$(xcodebuild -project TreeStreamViewer.xcodeproj -scheme TreeStreamViewer -configuration "${CONFIGURATION}" -showBuildSettings 2>/dev/null | awk -F' = ' '/ BUILT_PRODUCTS_DIR/{print $2}')/TreeStreamViewer.app"
+if [ ! -d "${APP_PATH}" ]; then
+    APP_PATH="$(find ~/Library/Developer/Xcode/DerivedData -path "*Build/Products/${CONFIGURATION}/TreeStreamViewer.app" -print -quit)"
+fi
 
 echo "==> Launching..."
-exec "./target/${PROFILE}/tree-stream-viewer"
+exec open "${APP_PATH}"
