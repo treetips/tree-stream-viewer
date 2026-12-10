@@ -137,7 +137,12 @@ public final class UpdateController: ObservableObject {
         notificationDismissed = false
         let updater = appUpdater
         Task { [weak self] in
-            let result = await Result { try await updater.checkForUpdate() }
+            let result: Result<UpdateInfo?, Error>
+            do {
+                result = .success(try await updater.checkForUpdate())
+            } catch {
+                result = .failure(error)
+            }
             self?.finishBackgroundCheck(result)
         }
     }
@@ -157,7 +162,12 @@ public final class UpdateController: ObservableObject {
         cancelHide()
         let updater = appUpdater
         Task { [weak self] in
-            let result = await Result { try await updater.checkForUpdate() }
+            let result: Result<UpdateInfo?, Error>
+            do {
+                result = .success(try await updater.checkForUpdate())
+            } catch {
+                result = .failure(error)
+            }
             self?.finishManualCheck(result, previous: previous)
         }
     }
