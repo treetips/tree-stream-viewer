@@ -59,6 +59,7 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var subtabs: [PaneId] = []
     @Published public private(set) var activePaneID: PaneId?
     @Published public var settings: AppSettings
+    @Published public private(set) var userCSSStyles: [UserCSSStyle] = []
     @Published public var showingAddTabDialog = false
     @Published public var showingSettingsDialog = false
     /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About）。
@@ -70,17 +71,21 @@ public final class AppViewModel: ObservableObject {
     private let settingsStore: any SettingsStore
     private let appUpdater: any AppUpdater
     private let sessionStore: any SessionStore
+    private let userCSSStore: any UserCSSStore
+    private var userCSSSaveTask: Task<Void, Never>?
     /// 起動時の復元中にセッション保存を行わないためのフラグ。
     private var isRestoringSession = false
     private var nextPaneID: UInt64 = 1
     private var paneSubscriptions: [PaneId: AnyCancellable] = [:]
     private var updateControllerSubscription: AnyCancellable?
 
-    public init(settingsStore: any SettingsStore, appUpdater: any AppUpdater, sessionStore: any SessionStore) {
+    public init(settingsStore: any SettingsStore, appUpdater: any AppUpdater, sessionStore: any SessionStore, userCSSStore: any UserCSSStore) {
         self.settingsStore = settingsStore
         self.appUpdater = appUpdater
         self.sessionStore = sessionStore
+        self.userCSSStore = userCSSStore
         self.settings = settingsStore.load()
+        self.userCSSStyles = userCSSStore.load()
         self.updateController = UpdateController(appUpdater: appUpdater)
         updateControllerSubscription = updateController.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
@@ -216,6 +221,49 @@ public final class AppViewModel: ObservableObject {
         showingSettingsDialog = true
     }
 
+    // MARK: - ユーザーCSS
+
+    /// 空のユーザーCSSエントリを追加して保存する。
+    @discardableResult
+    public func addUserCSSStyle() -> UserCSSStyle {
+        let style = UserCSSStyle()
+        userCSSStyles.append(style)
+        saveUserCSS()
+        return style
+    }
+
+    /// エントリを更新する。保存と適用はデバウンスしてまとめる。
+    public func updateUserCSSStyle(_ style: UserCSSStyle) {
+        guard let index = userCSSStyles.firstIndex(where: { $0.id == style.id }) else { return }
+        userCSSStyles[index] = style
+        scheduleSaveUserCSS()
+    }
+
+    /// エントリを削除して保存する。
+    public func removeUserCSSStyle(id: UUID) {
+        userCSSStyles.removeAll { $0.id == id }
+        saveUserCSS()
+    }
+
+    private func scheduleSaveUserCSS() {
+        userCSSSaveTask?.cancel()
+        userCSSSaveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled else { return }
+            self?.saveUserCSS()
+        }
+    }
+
+    private func saveUserCSS() {
+        // 保存時に正規化された内容を画面側にも反映し、ファイルと表示を一致させる。
+        let sanitized = userCSSStore.save(userCSSStyles)
+        userCSSStyles = sanitized
+        for pane in panes {
+            pane.userCSSStyles = sanitized
+            pane.applyUserCSS()
+        }
+    }
+
     func saveSettings() {
         settingsStore.save(settings)
     }
@@ -275,8 +323,10 @@ public final class AppViewModel: ObservableObject {
     /// アプリ終了時に現在のタブ状態を保存する。
     public func persistSession() {
         sessionSaveTask?.cancel()
+        userCSSSaveTask?.cancel()
         isRestoringSession = false
         writeSession()
+        saveUserCSS()
     }
 
     @discardableResult
@@ -290,6 +340,7 @@ public final class AppViewModel: ObservableObject {
         let pane = TabPane(id: id, initialURL: url, isPinned: isPinned)
         pane.hoverPreviewEnabled = settings.hoverPreviewEnabled
         pane.hoverPreviewAudioEnabled = settings.hoverPreviewAudioEnabled
+        pane.userCSSStyles = userCSSStyles
         pane.onActivate = { [weak self] in
             self?.setActivePane(id, focus: false)
         }

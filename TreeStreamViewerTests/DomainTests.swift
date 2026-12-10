@@ -134,6 +134,10 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(policy.contains("#movie_player"))
         XCTAssertTrue(policy.contains("__tsvHoverCss"))
         XCTAssertTrue(WebViewScripts.mediaPolicyScript(paneMuted: false, hoverVideo: true, hoverAudio: true).contains("hoverVideo: true, hoverAudio: true"))
+        let userCSS = WebViewScripts.userCSSScript(styles: [UserCSSStyle(urlRegex: "youtube", css: "body{color:red}")])
+        XCTAssertTrue(userCSS.contains("data-tsv-usercss"))
+        XCTAssertTrue(userCSS.contains("body{color:red}"))
+        XCTAssertTrue(userCSS.contains("new RegExp(s.regex)"))
     }
 
     func testMenuLocalization() {

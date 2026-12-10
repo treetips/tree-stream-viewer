@@ -64,4 +64,16 @@ final class SettingsStoreTests: XCTestCase {
         store.save(TabSession(subtabURLs: ["https://a.example/", "https://b.example/"], activeIndex: 3))
         XCTAssertEqual(store.load(), TabSession(subtabURLs: ["https://a.example/", "https://b.example/"], activeIndex: 3))
     }
+
+    func testUserCSSSaveLoadRoundtripAndSanitize() {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("tree-stream-viewer-usercss-\(UUID().uuidString).json")
+        let store = JsonUserCSSStore(path: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let valid = UserCSSStyle(name: "dark", urlRegex: "youtube\\.com/feed", css: "body{background:#000}", enabled: true)
+        let invalid = UserCSSStyle(name: "bad", urlRegex: "[", css: "x{}", enabled: true)
+        store.save([valid, invalid, valid])
+        // 不正な正規表現のエントリは保持し、重複するIDだけを落とす。
+        XCTAssertEqual(store.load(), [valid, invalid])
+    }
 }

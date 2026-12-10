@@ -31,6 +31,9 @@ public final class TabPane: ObservableObject, Identifiable {
         didSet { applyMuted() }
     }
 
+    /// このペインへ適用するユーザーCSS一覧（ViewModelから設定される）。
+    public var userCSSStyles: [UserCSSStyle] = []
+
     /// ページ内クリックでアクティブ化されたときに呼ばれる。
     public var onActivate: (() -> Void)?
     /// 新規ウィンドウ要求（target=_blank / Cmd+クリック等）を新しいタブとして開くために呼ばれる。
@@ -102,5 +105,15 @@ public final class TabPane: ObservableObject, Identifiable {
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
-    func applyMutedOnLoad() { applyMuted() }
+    func applyMutedOnLoad() {
+        applyMuted()
+        applyUserCSS()
+    }
+
+    /// 現在のユーザーCSSをページへ再適用する。
+    public func applyUserCSS() {
+        guard let webView else { return }
+        let script = WebViewScripts.userCSSScript(styles: userCSSStyles)
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
 }

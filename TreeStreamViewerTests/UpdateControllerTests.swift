@@ -71,7 +71,7 @@ final class UpdateControllerTests: XCTestCase {
             .appendingPathComponent("tsv-forward-\(UUID().uuidString).json"))
         let sessionStore = JsonSessionStore(path: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("tsv-forward-session-\(UUID().uuidString).json"))
-        let viewModel = AppViewModel(settingsStore: store, appUpdater: StubUpdater(), sessionStore: sessionStore)
+        let viewModel = AppViewModel(settingsStore: store, appUpdater: StubUpdater(), sessionStore: sessionStore, userCSSStore: JsonUserCSSStore(path: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("tsv-usercss-\(UUID().uuidString).json")))
         let exp = expectation(description: "forwarded")
         exp.assertForOverFulfill = false
         let cancellable = viewModel.objectWillChange.sink { _ in exp.fulfill() }
@@ -114,7 +114,7 @@ final class UpdateControllerTests: XCTestCase {
         let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-restore-settings-\(UUID().uuidString).json"))
         let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-restore-session-\(UUID().uuidString).json"))
         sessionStore.save(TabSession(subtabURLs: ["https://a.example/", "https://b.example/"], activeIndex: 1))
-        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore)
+        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore, userCSSStore: JsonUserCSSStore(path: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("tsv-usercss-\(UUID().uuidString).json")))
         XCTAssertEqual(viewModel.subtabs.count, 2)
         XCTAssertEqual(viewModel.pane(id: viewModel.subtabs[0])?.currentURL, "https://a.example/")
         XCTAssertEqual(viewModel.pane(id: viewModel.subtabs[1])?.currentURL, "https://b.example/")
@@ -126,7 +126,7 @@ final class UpdateControllerTests: XCTestCase {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
         let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-save-settings-\(UUID().uuidString).json"))
         let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-save-session-\(UUID().uuidString).json"))
-        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore)
+        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore, userCSSStore: JsonUserCSSStore(path: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("tsv-usercss-\(UUID().uuidString).json")))
         let id = try viewModel.createSubtab(url: "https://a.example/")
         viewModel.activatePane(id, focus: false)
         try await Task.sleep(nanoseconds: 700_000_000)
@@ -140,7 +140,7 @@ final class UpdateControllerTests: XCTestCase {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
         let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-adj-settings-\(UUID().uuidString).json"))
         let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-adj-session-\(UUID().uuidString).json"))
-        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore)
+        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore, userCSSStore: JsonUserCSSStore(path: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("tsv-usercss-\(UUID().uuidString).json")))
         let first = try viewModel.createSubtab(url: "https://a.example/")
         let second = try viewModel.createSubtab(url: "https://b.example/")
         viewModel.pane(id: first)?.updateCurrentURL("about:blank")
@@ -149,5 +149,18 @@ final class UpdateControllerTests: XCTestCase {
         let saved = sessionStore.load()
         XCTAssertEqual(saved.subtabURLs, ["https://b.example/"])
         XCTAssertEqual(saved.activeIndex, 0)
+    }
+
+    /// ユーザーCSSの追加・削除で保存に反映されることを確認する。
+    func testUserCSSAddAndRemovePersist() throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-uc-settings-\(UUID().uuidString).json"))
+        let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-uc-session-\(UUID().uuidString).json"))
+        let userCSSStore = JsonUserCSSStore(path: dir.appendingPathComponent("tsv-uc-usercss-\(UUID().uuidString).json"))
+        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore, userCSSStore: userCSSStore)
+        let style = viewModel.addUserCSSStyle()
+        XCTAssertEqual(userCSSStore.load().map(\.id), [style.id])
+        viewModel.removeUserCSSStyle(id: style.id)
+        XCTAssertTrue(userCSSStore.load().isEmpty)
     }
 }
