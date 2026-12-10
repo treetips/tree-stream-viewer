@@ -11,7 +11,8 @@ public enum CompositionRoot {
         AppViewModel(
             settingsStore: JsonSettingsStore(),
             appUpdater: GitHubAppUpdater(),
-            sessionStore: JsonSessionStore()
+            sessionStore: JsonSessionStore(),
+            userCSSStore: JsonUserCSSStore()
         )
     }
 }

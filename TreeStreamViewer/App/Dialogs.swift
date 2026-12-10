@@ -87,6 +87,7 @@ public struct SettingsDialog: View {
         switch viewModel.settingsSelectedTab {
         case 1: return "ピン留め設定"
         case 2: return "About"
+        case 3: return "ユーザーCSS"
         default: return "基本設定"
         }
     }
@@ -95,6 +96,7 @@ public struct SettingsDialog: View {
     private var content: some View {
         switch viewModel.settingsSelectedTab {
         case 1: pinnedTab
+        case 3: userCSSTab
         case 2: AboutContent(viewModel: viewModel)
         default: generalTab
         }
@@ -123,6 +125,8 @@ public struct SettingsDialog: View {
                         iconColor: Color(red: 0.56, green: 0.56, blue: 0.58), tab: 0)
             sidebarItem(title: "ピン留め設定", systemImage: "pin.fill",
                         iconColor: Color(red: 0.04, green: 0.52, blue: 1.0), tab: 1)
+            sidebarItem(title: "ユーザーCSS", systemImage: "paintbrush.fill",
+                        iconColor: Color(red: 0.95, green: 0.55, blue: 0.15), tab: 3)
             Spacer()
             sidebarItem(title: "About", systemImage: "info.circle",
                         iconColor: Color(red: 0.56, green: 0.56, blue: 0.58), tab: 2)
@@ -267,6 +271,51 @@ public struct SettingsDialog: View {
         }
     }
 
+    private var userCSSTab: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Spacer()
+                Button("追加") { viewModel.addUserCSSStyle() }
+                    .buttonStyle(.borderedProminent)
+            }
+            if viewModel.userCSSStyles.isEmpty {
+                Text("ユーザーCSSはまだありません")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(viewModel.userCSSStyles) { style in
+                let binding = Binding<UserCSSStyle>(
+                    get: { viewModel.userCSSStyles.first(where: { $0.id == style.id }) ?? style },
+                    set: { viewModel.updateUserCSSStyle($0) })
+                settingsCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            Toggle("", isOn: binding.enabled)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                            TextField("名前", text: binding.name)
+                                .textFieldStyle(.roundedBorder)
+                            Button("削除") { viewModel.removeUserCSSStyle(id: style.id) }
+                                .foregroundStyle(.red)
+                        }
+                        TextField("対象URL（正規表現）", text: binding.urlRegex)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(.body, design: .monospaced))
+                        if !style.isValidRegex {
+                            Text("正規表現が不正です")
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
+                        TextEditor(text: binding.css)
+                            .font(.system(.body, design: .monospaced))
+                            .frame(height: 120)
+                            .border(Color(nsColor: .separatorColor))
+                    }
+                    .padding(12)
+                }
+            }
+        }
+    }
     private func submitPinned() {
         let raw = pinnedURLText
         if raw.trimmingCharacters(in: .whitespaces).isEmpty { return }
