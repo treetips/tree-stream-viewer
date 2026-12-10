@@ -10,7 +10,8 @@ public enum CompositionRoot {
     public static func makeViewModel() -> AppViewModel {
         AppViewModel(
             settingsStore: JsonSettingsStore(),
-            appUpdater: GitHubAppUpdater()
+            appUpdater: GitHubAppUpdater(),
+            sessionStore: JsonSessionStore()
         )
     }
 }
@@ -72,6 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.appearance = appearance
         }
     }
+    func applicationWillTerminate(_ notification: Notification) {
+        viewModel.persistSession()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
     }
@@ -92,7 +97,7 @@ struct TreeStreamViewerApp: App {
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button("設定") {
-                    delegate.viewModel.showingSettingsDialog = true
+                    delegate.viewModel.openSettings(tab: 0)
                 }
                 .keyboardShortcut(",", modifiers: .command)
             }

@@ -69,7 +69,9 @@ final class UpdateControllerTests: XCTestCase {
     func testViewModelForwardsUpdateControllerChanges() {
         let store = JsonSettingsStore(path: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("tsv-forward-\(UUID().uuidString).json"))
-        let viewModel = AppViewModel(settingsStore: store, appUpdater: StubUpdater())
+        let sessionStore = JsonSessionStore(path: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("tsv-forward-session-\(UUID().uuidString).json"))
+        let viewModel = AppViewModel(settingsStore: store, appUpdater: StubUpdater(), sessionStore: sessionStore)
         let exp = expectation(description: "forwarded")
         exp.assertForOverFulfill = false
         let cancellable = viewModel.objectWillChange.sink { _ in exp.fulfill() }
@@ -104,5 +106,48 @@ final class UpdateControllerTests: XCTestCase {
         guard case .failed = controller.state else {
             return XCTFail("インストールが開始されませんでした: \(controller.state)")
         }
+    }
+
+    /// 前回のサブタブとアクティブタブが起動時に復元されることを確認する。
+    func testRestoreSessionRestoresSubtabsAndActive() throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-restore-settings-\(UUID().uuidString).json"))
+        let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-restore-session-\(UUID().uuidString).json"))
+        sessionStore.save(TabSession(subtabURLs: ["https://a.example/", "https://b.example/"], activeIndex: 1))
+        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore)
+        XCTAssertEqual(viewModel.subtabs.count, 2)
+        XCTAssertEqual(viewModel.pane(id: viewModel.subtabs[0])?.currentURL, "https://a.example/")
+        XCTAssertEqual(viewModel.pane(id: viewModel.subtabs[1])?.currentURL, "https://b.example/")
+        XCTAssertEqual(viewModel.activePaneID, viewModel.subtabs[1])
+    }
+
+    /// サブタブの追加とアクティブ化でセッションが保存されることを確認する。
+    func testSessionSavedOnSubtabChanges() async throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-save-settings-\(UUID().uuidString).json"))
+        let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-save-session-\(UUID().uuidString).json"))
+        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore)
+        let id = try viewModel.createSubtab(url: "https://a.example/")
+        viewModel.activatePane(id, focus: false)
+        try await Task.sleep(nanoseconds: 700_000_000)
+        let saved = sessionStore.load()
+        XCTAssertEqual(saved.subtabURLs, ["https://a.example/"])
+        XCTAssertEqual(saved.activeIndex, 0)
+    }
+
+    /// 無効なURLのサブタブを挟んでもアクティブ位置がずれないことを確認する。
+    func testSessionSaveAdjustsActiveIndexForInvalidURLs() async throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-adj-settings-\(UUID().uuidString).json"))
+        let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-adj-session-\(UUID().uuidString).json"))
+        let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore)
+        let first = try viewModel.createSubtab(url: "https://a.example/")
+        let second = try viewModel.createSubtab(url: "https://b.example/")
+        viewModel.pane(id: first)?.updateCurrentURL("about:blank")
+        viewModel.activatePane(second, focus: false)
+        try await Task.sleep(nanoseconds: 700_000_000)
+        let saved = sessionStore.load()
+        XCTAssertEqual(saved.subtabURLs, ["https://b.example/"])
+        XCTAssertEqual(saved.activeIndex, 0)
     }
 }

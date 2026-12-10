@@ -47,7 +47,8 @@ public struct AddTabDialog: View {
     }
 }
 
-/// 設定ダイアログ。ピン留めと外観・文字の大きさ・言語は即時反映される。
+/// 設定ダイアログ。サイドバーで項目を切り替え、右側にグループカード形式で設定を表示する。
+/// ピン留めと外観・文字の大きさ・言語は即時反映される。
 public struct SettingsDialog: View {
     @ObservedObject public var viewModel: AppViewModel
     @Environment(\.dismiss) private var dismiss
@@ -56,101 +57,213 @@ public struct SettingsDialog: View {
     public init(viewModel: AppViewModel) { self.viewModel = viewModel }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("設定").font(.headline)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    section(title: "ピン留め設定") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 12) {
-                                TextField("https://www.youtube.com/feed/subscriptions", text: $pinnedURLText)
-                                    .textFieldStyle(.roundedBorder)
-                                    .onSubmit { submitPinned() }
-                                Button("追加") { submitPinned() }
-                                    .buttonStyle(.borderedProminent)
-                            }
-                            Text("Enterまたは追加ボタンでピン留めします。ピン留めはタブバーの左にアイコンだけ表示されます。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            ForEach(viewModel.settings.pinnedURLs, id: \.self) { url in
-                                HStack(spacing: 8) {
-                                    FaviconView(faviconURL: nil, fallbackURL: url)
-                                    Text(url).lineLimit(1).truncationMode(.middle)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    Button {
-                                        viewModel.removePinnedURL(url)
-                                    } label: {
-                                        Image(systemName: "xmark")
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .help("ピン留めを解除")
-                                }
-                            }
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 190)
+            Divider()
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(tabTitle).font(.title3.weight(.semibold))
+                        content
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack {
+                    Spacer()
+                    Button("閉じる") { dismiss() }
+                        .keyboardShortcut(.defaultAction)
+                }
+                .padding(12)
+            }
+            .frame(maxWidth: .infinity)
+            .background(Color(nsColor: .windowBackgroundColor))
+        }
+        .frame(width: 640, height: 480)
+    }
+
+    private var tabTitle: LocalizedStringKey {
+        switch viewModel.settingsSelectedTab {
+        case 1: return "ピン留め設定"
+        case 2: return "About"
+        default: return "基本設定"
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch viewModel.settingsSelectedTab {
+        case 1: pinnedTab
+        case 2: AboutContent(viewModel: viewModel)
+        default: generalTab
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Image(systemName: "tree")
+                    .font(.system(size: 16))
+                    .frame(width: 30, height: 30)
+                    .background(Color.secondary.opacity(0.2))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("TreeStreamViewer").font(.callout.weight(.semibold))
+                    Text("v\(AppInfo.version)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+
+            sidebarItem(title: "基本設定", systemImage: "gearshape",
+                        iconColor: Color(red: 0.56, green: 0.56, blue: 0.58), tab: 0)
+            sidebarItem(title: "ピン留め設定", systemImage: "pin.fill",
+                        iconColor: Color(red: 0.04, green: 0.52, blue: 1.0), tab: 1)
+            Spacer()
+            sidebarItem(title: "About", systemImage: "info.circle",
+                        iconColor: Color(red: 0.56, green: 0.56, blue: 0.58), tab: 2)
+        }
+        .padding(8)
+        .frame(maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private func sidebarItem(title: LocalizedStringKey, systemImage: String, iconColor: Color, tab: Int) -> some View {
+        let selected = viewModel.settingsSelectedTab == tab
+        return Button {
+            viewModel.settingsSelectedTab = tab
+        } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5).fill(iconColor).frame(width: 22, height: 22)
+                    Image(systemName: systemImage)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                Text(title).font(.callout.weight(selected ? .semibold : .regular))
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(selected ? Color.primary.opacity(0.08) : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// グループカード。行と行の間は区切り線を引く。
+    private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 1))
+    }
+
+    private func settingsRow<Content: View>(label: LocalizedStringKey, @ViewBuilder control: () -> Content) -> some View {
+        HStack(spacing: 12) {
+            Text(label).font(.callout)
+            Spacer()
+            control()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var generalTab: some View {
+        settingsCard {
+            VStack(alignment: .leading, spacing: 0) {
+                settingsRow(label: "外観モード") {
+                    Picker("", selection: Binding(get: { viewModel.appearanceIndex }, set: { viewModel.appearanceIndex = $0 })) {
+                        Text("自動").tag(0)
+                        Text("ライト").tag(1)
+                        Text("ダーク").tag(2)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 200)
+                }
+                Divider().padding(.horizontal, 16)
+                settingsRow(label: "言語") {
+                    Picker("", selection: Binding(get: { viewModel.languageIndex }, set: { viewModel.languageIndex = $0 })) {
+                        ForEach(Array(languageOptions.enumerated()), id: \.offset) { index, _ in
+                            Text(viewModel.languageOptionLabel(index)).tag(index)
                         }
                     }
+                    .labelsHidden()
+                    .frame(width: 190)
+                    Image(systemName: "info.circle")
+                        .help("表示言語を選択します。自動の場合はOSの言語設定に従います。")
+                }
+                Divider().padding(.horizontal, 16)
+                settingsRow(label: "文字の大きさ") {
+                    Picker("", selection: Binding(get: { viewModel.fontSizeIndex }, set: { viewModel.fontSizeIndex = $0 })) {
+                        Text("小さい").tag(0)
+                        Text("標準").tag(1)
+                        Text("大きい").tag(2)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 200)
+                }
+                Divider().padding(.horizontal, 16)
+                settingsRow(label: "ホバー時に動画を再生") {
+                    Toggle("", isOn: Binding(get: { viewModel.hoverPreviewEnabled }, set: { viewModel.hoverPreviewEnabled = $0 }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                settingsRow(label: "ホバー時に音声を再生") {
+                    Toggle("", isOn: Binding(get: { viewModel.hoverPreviewAudioEnabled }, set: { viewModel.hoverPreviewAudioEnabled = $0 }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                .disabled(!viewModel.hoverPreviewEnabled)
+            }
+        }
+    }
 
-                    section(title: "基本設定") {
-                        VStack(alignment: .leading, spacing: 12) {
-                            optionRow(label: "外観モード") {
-                                Picker("", selection: Binding(get: { viewModel.appearanceIndex }, set: { viewModel.appearanceIndex = $0 })) {
-                                    Text("自動").tag(0)
-                                    Text("ライト").tag(1)
-                                    Text("ダーク").tag(2)
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.segmented)
-                                .frame(width: 280)
+    private var pinnedTab: some View {
+        settingsCard {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    TextField("https://www.youtube.com/feed/subscriptions", text: $pinnedURLText)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { submitPinned() }
+                    Button("追加") { submitPinned() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(12)
+                Text("Enterまたは追加ボタンでピン留めします。ピン留めはタブバーの左にアイコンだけ表示されます。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 12)
+                if !viewModel.settings.pinnedURLs.isEmpty {
+                    Divider().padding(.horizontal, 12)
+                    ForEach(Array(viewModel.settings.pinnedURLs.enumerated()), id: \.element) { index, url in
+                        HStack(spacing: 8) {
+                            FaviconView(faviconURL: nil, fallbackURL: url)
+                            Text(url).lineLimit(1).truncationMode(.middle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button {
+                                viewModel.removePinnedURL(url)
+                            } label: {
+                                Image(systemName: "xmark")
                             }
-                            optionRow(label: "言語") {
-                                Picker("", selection: Binding(get: { viewModel.languageIndex }, set: { viewModel.languageIndex = $0 })) {
-                                    ForEach(Array(languageOptions.enumerated()), id: \.offset) { index, _ in
-                                        Text(viewModel.languageOptionLabel(index)).tag(index)
-                                    }
-                                }
-                                .labelsHidden()
-                                .frame(width: 300)
-                                Image(systemName: "info.circle")
-                                    .help("表示言語を選択します。自動の場合はOSの言語設定に従います。")
-                            }
-                            optionRow(label: "文字の大きさ") {
-                                Picker("", selection: Binding(get: { viewModel.fontSizeIndex }, set: { viewModel.fontSizeIndex = $0 })) {
-                                    Text("小さい").tag(0)
-                                    Text("標準").tag(1)
-                                    Text("大きい").tag(2)
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.segmented)
-                                .frame(width: 280)
-                            }
+                            .buttonStyle(.borderless)
+                            .help("ピン留めを解除")
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        if index < viewModel.settings.pinnedURLs.count - 1 {
+                            Divider().padding(.horizontal, 12)
                         }
                     }
                 }
             }
-            HStack {
-                Spacer()
-                Button("閉じる") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .frame(width: 560)
-    }
-
-    private func section<Content: View>(title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
-            content()
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .controlBackgroundColor)))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: .separatorColor)))
-        }
-    }
-
-    private func optionRow<Content: View>(label: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 12) {
-            Text(label).frame(width: 112, alignment: .leading)
-            content()
         }
     }
 
@@ -170,69 +283,59 @@ public struct SettingsDialog: View {
         }
     }
 }
-
-/// Aboutダイアログ。アプリ更新の状態と操作もここから行う。
-public struct AboutDialog: View {
+/// Aboutの内容部分。単独ダイアログと設定画面のAboutタブで共有する。
+public struct AboutContent: View {
     @ObservedObject public var viewModel: AppViewModel
-    @Environment(\.dismiss) private var dismiss
 
     public init(viewModel: AppViewModel) { self.viewModel = viewModel }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("About").font(.headline)
-            VStack(alignment: .leading, spacing: 16) {
-                section(title: "アプリケーション") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "tree")
-                                .font(.system(size: 24))
-                                .frame(width: 50, height: 50)
-                                .background(Color.secondary.opacity(0.15))
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                            Text("TreeStreamViewer").font(.title3.weight(.semibold))
-                        }
-                        infoRow(label: "バージョン", value: AppInfo.version)
-                        HStack(spacing: 12) {
-                            Text("GitHub").frame(width: 112, alignment: .leading)
-                            Link(AppInfo.repositoryURL, destination: URL(string: AppInfo.repositoryURL)!)
-                        }
-                        infoRow(label: "Copyright", value: "Copyright @2026 treetips")
-                    }
-                }
-
-                section(title: "アップデート") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let message = updateAlertText {
-                            HStack(alignment: .top, spacing: 8) {
-                                Image(systemName: updateAlertSymbol)
-                                Text(message)
-                            }
-                            .padding(8)
-                            .background(updateAlertTint.opacity(0.12))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(updateAlertTint.opacity(0.4)))
+        VStack(alignment: .leading, spacing: 16) {
+            section(title: "アプリケーション") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "tree")
+                            .font(.system(size: 24))
+                            .frame(width: 50, height: 50)
+                            .background(Color.secondary.opacity(0.15))
                             .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                        updateButton
+                        Text("TreeStreamViewer").font(.title3.weight(.semibold))
                     }
+                    infoRow(label: "バージョン", value: AppInfo.version)
+                    HStack(spacing: 12) {
+                        Text("GitHub").frame(width: 112, alignment: .leading)
+                        Link(AppInfo.repositoryURL, destination: URL(string: AppInfo.repositoryURL)!)
+                    }
+                    infoRow(label: "Copyright", value: "Copyright @2026 treetips")
                 }
             }
-            HStack {
-                Spacer()
-                Button("閉じる") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
+
+            section(title: "アップデート") {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let message = updateAlertText {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: updateAlertSymbol)
+                            Text(message)
+                        }
+                        .padding(8)
+                        .background(updateAlertTint.opacity(0.12))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(updateAlertTint.opacity(0.4)))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    updateButton
+                }
             }
         }
-        .padding(20)
-        .frame(width: 560)
     }
 
     private func section<Content: View>(title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
+            Text(title).font(.callout.weight(.semibold))
             content()
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: .separatorColor)))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 1))
         }
     }
 
@@ -242,7 +345,6 @@ public struct AboutDialog: View {
             Text(value)
         }
     }
-
     private var updateAlertText: String? {
         switch viewModel.updateController.state {
         case .idle: return nil

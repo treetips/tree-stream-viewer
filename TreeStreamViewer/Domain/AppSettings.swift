@@ -49,12 +49,19 @@ public struct AppSettings: Codable, Equatable {
     public var appearanceIndex: Int
     public var fontSizeIndex: Int
     public var languageIndex: Int
+    /// ホバー時の動画プレビューの再生可否。
+    public var hoverPreviewEnabled: Bool
+    /// ホバー時の動画プレビューで音声を再生するか。
+    public var hoverPreviewAudioEnabled: Bool
 
-    public init(pinnedURLs: [String] = [], appearanceIndex: Int = 0, fontSizeIndex: Int = 1, languageIndex: Int = 1) {
+    public init(pinnedURLs: [String] = [], appearanceIndex: Int = 0, fontSizeIndex: Int = 1, languageIndex: Int = 1,
+                hoverPreviewEnabled: Bool = true, hoverPreviewAudioEnabled: Bool = false) {
         self.pinnedURLs = pinnedURLs
         self.appearanceIndex = appearanceIndex
         self.fontSizeIndex = fontSizeIndex
         self.languageIndex = languageIndex
+        self.hoverPreviewEnabled = hoverPreviewEnabled
+        self.hoverPreviewAudioEnabled = hoverPreviewAudioEnabled
     }
 
     /// 表示言語の選択。
@@ -65,6 +72,8 @@ public struct AppSettings: Codable, Equatable {
         case appearanceIndex = "appearance_index"
         case fontSizeIndex = "font_size_index"
         case languageIndex = "language_index"
+        case hoverPreviewEnabled = "hover_preview_enabled"
+        case hoverPreviewAudioEnabled = "hover_preview_audio_enabled"
     }
 
     public init(from decoder: Decoder) throws {
@@ -73,6 +82,8 @@ public struct AppSettings: Codable, Equatable {
         appearanceIndex = try c.decodeIfPresent(Int.self, forKey: .appearanceIndex) ?? 0
         fontSizeIndex = try c.decodeIfPresent(Int.self, forKey: .fontSizeIndex) ?? 1
         languageIndex = try c.decodeIfPresent(Int.self, forKey: .languageIndex) ?? 1
+        hoverPreviewEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewEnabled) ?? true
+        hoverPreviewAudioEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewAudioEnabled) ?? false
     }
 
     /// URLをピン留め一覧へ追加する。重複と上限は無視する。

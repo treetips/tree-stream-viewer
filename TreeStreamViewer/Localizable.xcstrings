@@ -1130,6 +1130,26 @@
           }
         }
       }
+    },
+    "ホバー時に動画を再生": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play videos on hover"
+          }
+        }
+      }
+    },
+    "ホバー時に音声を再生": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play audio on hover"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

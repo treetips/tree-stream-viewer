@@ -76,10 +76,6 @@ public struct AppView: View {
             SettingsDialog(viewModel: viewModel)
                 .environment(\.locale, viewModel.locale)
         }
-        .sheet(isPresented: $viewModel.showingAboutDialog) {
-            AboutDialog(viewModel: viewModel)
-                .environment(\.locale, viewModel.locale)
-        }
     }
 
     private func dynamicTypeSize(for index: Int) -> DynamicTypeSize {
@@ -108,8 +104,8 @@ public struct AppView: View {
                 WindowDragRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: 24)
                 updatePill
-                iconButton(systemImage: "gearshape", help: "設定") { viewModel.showingSettingsDialog = true }
-                iconButton(systemImage: "info.circle", help: "About") { viewModel.showingAboutDialog = true }
+                iconButton(systemImage: "gearshape", help: "設定") { viewModel.openSettings(tab: 0) }
+                iconButton(systemImage: "info.circle", help: "About") { viewModel.openSettings(tab: 2) }
             }
             .frame(height: 36)
             .padding(.leading, 84)
