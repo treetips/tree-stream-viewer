@@ -77,4 +77,32 @@ final class UpdateControllerTests: XCTestCase {
         viewModel.updateController.checkBackground()
         wait(for: [exp], timeout: 5)
     }
+
+    /// ダウンロードボタンから確認ダイアログなしでインストールが始まることを確認する。
+    func testInstallAvailableUpdateStartsDirectly() async throws {
+        final class AvailableUpdater: AppUpdater, @unchecked Sendable {
+            func checkForUpdate() async throws -> UpdateInfo? {
+                UpdateInfo(version: "0.2.0", url: "https://example.com/app.zip", sha256: String(repeating: "a", count: 64))
+            }
+            func installUpdates(_ info: UpdateInfo) -> AsyncStream<InstallEvent> { AsyncStream { $0.yield(.failed("stub")); $0.finish() } }
+            func launchApp(_ app: URL) throws {}
+            func restore(_ placement: AppPlacement) throws {}
+            func cleanupBackups() {}
+        }
+        let controller = UpdateController(appUpdater: AvailableUpdater())
+        controller.checkBackground()
+        for _ in 0..<100 where !controller.hasAppUpdate {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(controller.hasAppUpdate)
+        controller.installAvailableUpdate()
+        XCTAssertNil(controller.alert)
+        for _ in 0..<100 {
+            if case .failed = controller.state { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        guard case .failed = controller.state else {
+            return XCTFail("インストールが開始されませんでした: \(controller.state)")
+        }
+    }
 }

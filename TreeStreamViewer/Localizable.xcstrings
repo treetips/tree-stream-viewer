@@ -1100,6 +1100,36 @@
           }
         }
       }
+    },
+    "ダウンロード": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download"
+          }
+        }
+      }
+    },
+    "今すぐ再起動": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relaunch Now"
+          }
+        }
+      }
+    },
+    "アップデートをダウンロード中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading update"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

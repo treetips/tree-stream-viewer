@@ -302,54 +302,86 @@ public struct AppView: View {
 
     // MARK: - 更新ピル
 
+    /// 更新ピルの配色。Rexの更新UI（濃色ベースに状態色の文字・アイコン・ボタンを置く）に合わせる。
+    private struct PillStyle {
+        var background: Color
+        var border: Color
+        var foreground: Color
+        var buttonBackground: Color
+        var buttonForeground: Color
+
+        static let neutral = PillStyle(
+            background: Color(red: 0.106, green: 0.110, blue: 0.122),
+            border: Color(red: 0.204, green: 0.212, blue: 0.239),
+            foreground: .white,
+            buttonBackground: Color(red: 0.204, green: 0.212, blue: 0.239),
+            buttonForeground: .white)
+        static let blue = PillStyle(
+            background: Color(red: 0.133, green: 0.176, blue: 0.227),
+            border: Color(red: 0.180, green: 0.290, blue: 0.431),
+            foreground: Color(red: 0.369, green: 0.659, blue: 1.0),
+            buttonBackground: Color(red: 0.149, green: 0.227, blue: 0.337),
+            buttonForeground: Color(red: 0.369, green: 0.659, blue: 1.0))
+        static let green = PillStyle(
+            background: Color(red: 0.176, green: 0.239, blue: 0.192),
+            border: Color(red: 0.239, green: 0.376, blue: 0.271),
+            foreground: Color(red: 0.447, green: 0.839, blue: 0.518),
+            buttonBackground: Color(red: 0.447, green: 0.839, blue: 0.518),
+            buttonForeground: Color(red: 0.047, green: 0.078, blue: 0.055))
+        static let red = PillStyle(
+            background: Color(red: 0.200, green: 0.133, blue: 0.149),
+            border: Color(red: 0.369, green: 0.169, blue: 0.188),
+            foreground: Color(red: 1.0, green: 0.439, blue: 0.439),
+            buttonBackground: Color(red: 0.369, green: 0.169, blue: 0.188),
+            buttonForeground: Color(red: 1.0, green: 0.604, blue: 0.604))
+    }
+
     @ViewBuilder
     private var updatePill: some View {
         let controller = viewModel.updateController
         if controller.isNotificationVisible {
             switch controller.state {
             case .checking:
-                pill(tint: .secondary) {
-                    ProgressView().controlSize(.small)
-                    Text("アップデートを確認中").font(.callout.weight(.medium))
+                pill(style: .neutral) {
+                    ProgressView().controlSize(.small).tint(.white)
+                    pillText("アップデートを確認中", style: .neutral)
                 }
             case let .installing(phase):
-                pill(tint: .blue) {
-                    if let percent = phase.percent {
-                        ProgressView(value: percent, total: 100).controlSize(.small).frame(width: 20)
+                pill(style: .blue) {
+                    downloadingIcon(percent: phase.percent, style: .blue)
+                    if phase.percent != nil {
+                        pillText("アップデートをダウンロード中", style: .blue)
+                        Text("\(Int(phase.percent ?? 0))%")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(PillStyle.blue.foreground)
+                            .frame(minWidth: 36, alignment: .trailing)
                     } else {
-                        ProgressView().controlSize(.small)
-                    }
-                    Text(phase.statusLabel(locale: viewModel.locale)).font(.callout.weight(.medium))
-                    if let percent = phase.percent {
-                        Text("\(Int(percent))%").font(.callout.weight(.medium)).frame(minWidth: 40, alignment: .trailing)
+                        pillTextVerbatim(phase.statusLabel(locale: viewModel.locale), style: .blue)
                     }
                 }
             case .failed:
-                pill(tint: .red) {
-                    Image(systemName: "exclamationmark.circle")
-                    Text("インストールに失敗").font(.callout.weight(.medium))
-                    Button("再実行") { viewModel.retryUpdate() }
-                        .buttonStyle(.borderedProminent).controlSize(.small).tint(.red)
+                pill(style: .red) {
+                    pillIcon(systemImage: "exclamationmark", disc: Color(red: 1.0, green: 0.353, blue: 0.353), glyph: .white)
+                    pillText("インストールに失敗", style: .red)
+                    pillActionButton(title: "再実行", style: .red) { viewModel.retryUpdate() }
                 }
             case .available:
-                pill(tint: .orange) {
-                    Image(systemName: "arrow.down.circle")
-                    Text("アプリの更新が有ります").font(.callout.weight(.medium))
-                    Button("インストール") { viewModel.openUpdateDialog() }
-                        .buttonStyle(.borderedProminent).controlSize(.small).tint(.orange)
+                pill(style: .blue) {
+                    pillIcon(systemImage: "arrow.down", disc: Color(red: 0.216, green: 0.529, blue: 0.996), glyph: .white)
+                    pillText("アプリの更新が有ります", style: .blue)
+                    pillActionButton(title: "ダウンロード", style: .blue) { controller.installAvailableUpdate() }
                 }
             case .installed:
-                pill(tint: .green) {
-                    Image(systemName: "checkmark.circle")
-                    Text("アップデートが完了しました").font(.callout.weight(.medium))
-                    Button("再起動") { controller.relaunch() }
-                        .buttonStyle(.borderedProminent).controlSize(.small).tint(.green)
+                pill(style: .green) {
+                    pillIcon(systemImage: "checkmark", disc: PillStyle.green.foreground, glyph: Color(red: 0.047, green: 0.078, blue: 0.055))
+                    pillText("アップデートが完了しました", style: .green)
+                    pillActionButton(title: "今すぐ再起動", style: .green) { controller.relaunch() }
                 }
             case .upToDate:
                 if controller.noUpdateVisible {
-                    pill(tint: .green) {
-                        Image(systemName: "checkmark.circle")
-                        Text("アップデートは有りません").font(.callout.weight(.medium))
+                    pill(style: .neutral) {
+                        pillIcon(systemImage: "checkmark", disc: .white, glyph: Color(red: 0.09, green: 0.09, blue: 0.10))
+                        pillText("アプリは最新です。", style: .neutral)
                     }
                 }
             case .idle, .checkFailed:
@@ -358,7 +390,59 @@ public struct AppView: View {
         }
     }
 
-    private func pill<Content: View>(tint: Color, @ViewBuilder content: () -> Content) -> some View {
+    private func pillText(_ text: LocalizedStringKey, style: PillStyle) -> some View {
+        Text(text)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(style.foreground)
+    }
+
+    private func pillTextVerbatim(_ text: String, style: PillStyle) -> some View {
+        Text(verbatim: text)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(style.foreground)
+    }
+
+    /// 円形ディスク＋グリフのアイコン（Rexの塗りアイコン）。
+    private func pillIcon(systemImage: String, disc: Color, glyph: Color) -> some View {
+        ZStack {
+            Circle().fill(disc).frame(width: 18, height: 18)
+            Image(systemName: systemImage)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(glyph)
+        }
+    }
+
+    /// ダウンロード進捗のリング。率が未知のときはスピナー。
+    @ViewBuilder
+    private func downloadingIcon(percent: Double?, style: PillStyle) -> some View {
+        if let percent {
+            ZStack {
+                Circle().stroke(style.foreground.opacity(0.25), lineWidth: 2.5)
+                Circle()
+                    .trim(from: 0, to: min(max(percent / 100, 0), 1))
+                    .stroke(style.foreground, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 17, height: 17)
+        } else {
+            ProgressView().controlSize(.small).tint(style.foreground)
+        }
+    }
+
+    private func pillActionButton(title: LocalizedStringKey, style: PillStyle, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(style.buttonForeground)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3)
+                .background(style.buttonBackground)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pill<Content: View>(style: PillStyle, @ViewBuilder content: () -> Content) -> some View {
         let controller = viewModel.updateController
         return HStack(spacing: 8) {
             content()
@@ -366,18 +450,21 @@ public struct AppView: View {
                 Button {
                     controller.dismissNotification()
                 } label: {
-                    Image(systemName: "xmark").font(.system(size: 9))
-                        .frame(width: 16, height: 16)
-                        .background(tint.opacity(0.2))
-                        .clipShape(Circle())
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(style.foreground.opacity(0.75))
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(style.foreground.opacity(0.10)))
+                        .overlay(Circle().stroke(style.border, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(tint.opacity(0.12))
-        .overlay(Capsule().stroke(tint.opacity(0.4), lineWidth: 1))
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        .background(style.background)
+        .overlay(Capsule().stroke(style.border, lineWidth: 1))
         .clipShape(Capsule())
     }
 

@@ -278,6 +278,13 @@ public final class UpdateController: ObservableObject {
         }
     }
 
+    /// 利用可能な更新をダイアログを介さず直接インストールする（ピルのダウンロードボタン）。
+    public func installAvailableUpdate() {
+        guard hasAppUpdate, !isInstalling else { return }
+        dialogInfo = nil
+        startAppInstall()
+    }
+
     /// 配置済みの新しいアプリを起動し、現在のプロセスを終了する。
     public func relaunch(onQuit: (() -> Void)? = nil) {
         guard case let .installed(app, rollback) = state else { return }
