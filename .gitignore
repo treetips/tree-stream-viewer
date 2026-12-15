@@ -13,5 +13,6 @@ xcuserdata/
 .DS_Store
 .rumdl_cache/
 
-# ADR（ローカルでのみ管理する。実装完了後にdocs/designへ移行して削除する）
+# ローカルでのみ管理
 /docs/adr/
+/docs/code-review
