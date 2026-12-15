@@ -31,10 +31,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // タイトルバー領域をコンテンツに統合する（トラフィックライトは最上行に残る）。
         // Scene の windowStyle だけでは保存済みウィンドウでタイトルバー行が残る場合があるため、実ウィンドウにも適用する。
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
-            for window in NSApp.windows {
-                window.titlebarAppearsTransparent = true
-                window.titleVisibility = .hidden
-                window.styleMask.insert(.fullSizeContentView)
+            MainActor.assumeIsolated {
+                for window in NSApp.windows {
+                    window.titlebarAppearsTransparent = true
+                    window.titleVisibility = .hidden
+                    window.styleMask.insert(.fullSizeContentView)
+                }
             }
         }
         for window in NSApp.windows {
