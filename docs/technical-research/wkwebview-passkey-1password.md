@@ -42,7 +42,7 @@
 1. Apple Developer Program に登録する。
 2. アプリIDに `com.apple.developer.web-browser.public-key-credential` をリクエストして承認を得る。
 3. プロビジョニングプロファイルにその capability を含めて署名する。
-4. 拡張機能方式（Orion のように Safari 拡張を読み込む）は WKWebView では不可能である。
+4. 拡張機能方式（Orion のように Safari 拡張を読み込む）は WKWebView では利用できない。
 
 ## 参考
 

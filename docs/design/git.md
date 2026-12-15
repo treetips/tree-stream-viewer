@@ -5,12 +5,12 @@ Git の操作に関するルールをまとめる。GitHub 上の PR・ラベル
 
 ## 禁止事項
 
-- こちらからの指示が無い場合はgitの操作は行わないこと。
+- こちらからの指示が無い場合はgitの操作を行わないこと。
 - mainブランチへの直接pushは禁止。必ずfeatureブランチからPRを作成。
 
 ## コミットメッセージ
 
-- コミットメッセージは [Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に準拠し、日本語で記述。
+- コミットメッセージは [Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に準拠し、日本語で記述する。
 
 ### 基本形式
 
@@ -62,7 +62,7 @@ chore(deps): 依存を更新
 | `fix/*`     | バグ修正・リリース前の修正 |
 | `release/*` | リリース準備（必要時のみ） |
 
-例:
+例
 
 ```text
 feature/result-summary-fixed
