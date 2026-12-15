@@ -49,4 +49,3 @@ Xcode のバージョンは `.xcode-version` に固定し、CI と Release で�
 
 - 配布バイナリは `macos-latest` のネイティブアーキテクチャのみで、Intel 向け Universal Binary は未対応です。
 - 配布は ad-hoc 署名です。初回起動時に Gatekeeper の警告が出ます。
-- アプリのアプリアイコンは同梱していないため、既定のアイコンで表示されます。
