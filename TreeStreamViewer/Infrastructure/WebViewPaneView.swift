@@ -21,6 +21,109 @@ public enum WebViewScripts {
     (() => { if (!window.__tsvUiGuard) { window.__tsvUiGuard = true; const post = (m) => { try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) { window.webkit.messageHandlers.ipc.postMessage(m); } } catch (e) {} }; document.addEventListener('mousedown', () => post('__tsv_activated'), true); document.addEventListener('click', (e) => { if (e.metaKey || e.button === 1) { const a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (a) { e.preventDefault(); e.stopPropagation(); post('__tsv_open_tab:' + a.href); } } }, true); const sendFavicon = () => { try { const l = document.querySelector('link[rel~="icon"]') || document.querySelector('link[rel="apple-touch-icon"]'); if (l && l.href) post('__tsv_favicon:' + l.href); } catch (e) {} }; document.addEventListener('DOMContentLoaded', sendFavicon); window.addEventListener('load', sendFavicon); } })();
     """
 
+    /// ページ内検索を実行し、一致件数と現在の位置（1始まり）を返すスクリプト。
+    /// 同じ検索語のまま呼ばれると次/前の一致へ移動する。
+    /// ハイライトには CSS Custom Highlight API を使い、未対応環境では選択範囲で代用する。
+    public static func findScript(query: String, backwards: Bool, reset: Bool = false) -> String {
+        let encoded = (try? JSONSerialization.data(withJSONObject: [query]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        let queryJSON = String(encoded.dropFirst().dropLast())
+        let backwardsFlag = backwards ? "true" : "false"
+        let resetFlag = reset ? "true" : "false"
+        return """
+        (() => {
+        const query = \(queryJSON);
+        const backwards = \(backwardsFlag);
+        const reset = \(resetFlag);
+        const clearHighlights = () => { try { if (window.CSS && CSS.highlights) { CSS.highlights.delete('tsv-find'); CSS.highlights.delete('tsv-find-current'); } } catch (e) {} };
+        const clearSelectionIfOwned = () => { if (window.__tsvFindSelectionUsed) { try { const sel = window.getSelection(); if (sel) sel.removeAllRanges(); } catch (e) {} window.__tsvFindSelectionUsed = false; } };
+        if (!query) { window.__tsvFind = null; clearHighlights(); clearSelectionIfOwned(); return { count: 0, index: 0 }; }
+        const styleId = '__tsvFindStyle';
+        if (!document.getElementById(styleId)) {
+            const st = document.createElement('style');
+            st.id = styleId;
+            const nonce = (document.querySelector('[nonce]') || {}).nonce || '';
+            if (nonce) st.nonce = nonce;
+            st.textContent = '::highlight(tsv-find){background-color:rgba(255,213,79,0.45);}::highlight(tsv-find-current){background-color:#ff9800;color:#000;}';
+            (document.head || document.documentElement).appendChild(st);
+        }
+        const ranges = [];
+        const root = document.body || document.documentElement;
+        if (root) {
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => {
+                const v = n.nodeValue;
+                if (!v || !n.parentElement) return NodeFilter.FILTER_REJECT;
+                const tag = n.parentElement.tagName;
+                if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEXTAREA') return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            } });
+            let escaped = '';
+            for (const ch of query) { escaped += '\\^$.*+?()[]{}|'.includes(ch) ? '\\' + ch : ch; }
+            const re = new RegExp(escaped, 'gi');
+            let node;
+            while ((node = walker.nextNode())) {
+                const text = node.nodeValue;
+                re.lastIndex = 0;
+                let m;
+                while ((m = re.exec(text)) !== null) {
+                    if (!m[0].length) { re.lastIndex++; continue; }
+                    const r = document.createRange();
+                    r.setStart(node, m.index);
+                    r.setEnd(node, m.index + m[0].length);
+                    ranges.push(r);
+                }
+            }
+        }
+        const prev = reset ? null : window.__tsvFind;
+        let index;
+        if (prev && prev.query === query && ranges.length > 0) {
+            index = (prev.index + (backwards ? -1 : 1) + ranges.length) % ranges.length;
+        } else {
+            index = backwards ? ranges.length - 1 : 0;
+        }
+        window.__tsvFind = { query, count: ranges.length, index };
+        if (ranges.length > 0) {
+            const current = ranges[index];
+            try {
+                if (window.CSS && CSS.highlights && typeof Highlight !== 'undefined') {
+                    const all = new Highlight();
+                    ranges.forEach((r) => all.add(r));
+                    CSS.highlights.set('tsv-find', all);
+                    const cur = new Highlight();
+                    cur.add(current);
+                    CSS.highlights.set('tsv-find-current', cur);
+                    clearSelectionIfOwned();
+                } else {
+                    const sel = window.getSelection();
+                    if (sel) { sel.removeAllRanges(); sel.addRange(current); window.__tsvFindSelectionUsed = true; }
+                }
+                const el = current.startContainer.parentElement;
+                if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+            } catch (e) {}
+        } else {
+            clearHighlights();
+            clearSelectionIfOwned();
+        }
+        return { count: ranges.length, index: ranges.length > 0 ? index + 1 : 0 };
+        })()
+        """
+    }
+
+    /// ページ内検索のハイライトと状態を解除するスクリプト。
+    public static let clearFindScript = """
+    (() => {
+    window.__tsvFind = null;
+    try {
+        if (window.CSS && CSS.highlights) { CSS.highlights.delete('tsv-find'); CSS.highlights.delete('tsv-find-current'); }
+        if (window.__tsvFindSelectionUsed) {
+            const sel = window.getSelection();
+            if (sel) sel.removeAllRanges();
+        }
+    } catch (e) {}
+    window.__tsvFindSelectionUsed = false;
+    })()
+    """
+
     /// ページ内の video 要素へミュート状態とホバープレビュー方針を適用するスクリプト。
     /// メインプレーヤー（`#movie_player` 内）はペインのミュート状態に従い、
     /// それ以外のYouTube動画（ホバープレビュー等）はホバー設定に従う。

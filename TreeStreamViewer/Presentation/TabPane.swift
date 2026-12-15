@@ -35,6 +35,20 @@ public final class TabPane: ObservableObject, Identifiable {
     /// このペインへ適用するユーザーCSS一覧（ViewModelから設定される）。
     public var userCSSStyles: [UserCSSStyle] = []
 
+    /// ページ内検索バーを表示しているか。
+    @Published public var isFindBarVisible: Bool = false
+    /// 検索バーの入力欄へフォーカスを移すための更新トークン。
+    @Published public var findBarFocusToken: Int = 0
+    /// ページ内検索の入力文字列。
+    @Published public var findQuery: String = ""
+    /// ページ内検索の一致件数。
+    @Published public private(set) var findMatchCount: Int = 0
+    /// ページ内検索の現在位置（1始まり、0は一致なし）。
+    @Published public private(set) var findCurrentMatch: Int = 0
+    /// ページ内検索の入力欄にフォーカスがあるか。
+    public var isFindFieldFocused: Bool = false
+    private var findDebounceTask: Task<Void, Never>?
+
     /// ページ内クリックでアクティブ化されたときに呼ばれる。
     public var onActivate: (() -> Void)?
     /// 新規ウィンドウ要求（target=_blank / Cmd+クリック等）を新しいタブとして開くために呼ばれる。
@@ -84,6 +98,75 @@ public final class TabPane: ObservableObject, Identifiable {
         }
     }
 
+    /// ページ内検索バーを開く。
+    public func openFindBar() {
+        isFindBarVisible = true
+        findBarFocusToken &+= 1
+        if !findQuery.isEmpty { performFind(backwards: false, reset: true) }
+    }
+
+    /// ページ内検索バーを閉じ、ハイライトを解除する。
+    public func closeFindBar() {
+        isFindBarVisible = false
+        isFindFieldFocused = false
+        findDebounceTask?.cancel()
+        findDebounceTask = nil
+        findQuery = ""
+        findMatchCount = 0
+        findCurrentMatch = 0
+        webView?.evaluateJavaScript(WebViewScripts.clearFindScript, completionHandler: nil)
+        focusSurface()
+    }
+
+    /// 検索文字列を設定して検索する。入力のたびに全走査しないようデバウンスする。
+    public func setFindQuery(_ query: String) {
+        findQuery = query
+        findDebounceTask?.cancel()
+        findDebounceTask = nil
+        if query.isEmpty {
+            findMatchCount = 0
+            findCurrentMatch = 0
+            webView?.evaluateJavaScript(WebViewScripts.clearFindScript, completionHandler: nil)
+            return
+        }
+        findDebounceTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.performFind(backwards: false, reset: true)
+        }
+    }
+
+    /// 次または前の一致へ移動する。
+    public func findNext(backwards: Bool) {
+        guard !findQuery.isEmpty else { return }
+        findDebounceTask?.cancel()
+        findDebounceTask = nil
+        performFind(backwards: backwards, reset: false)
+    }
+
+    private func performFind(backwards: Bool, reset: Bool) {
+        guard let webView else { return }
+        if findQuery.isEmpty {
+            findMatchCount = 0
+            findCurrentMatch = 0
+            webView.evaluateJavaScript(WebViewScripts.clearFindScript, completionHandler: nil)
+            return
+        }
+        let query = findQuery
+        let script = WebViewScripts.findScript(query: query, backwards: backwards, reset: reset)
+        webView.evaluateJavaScript(script) { [weak self] result, _ in
+            Task { @MainActor [weak self] in
+                guard let self, let dict = result as? [String: Any] else { return }
+                // 入力中に古い結果が届いた場合は無視する。
+                guard self.findQuery == query else { return }
+                let count = (dict["count"] as? NSNumber)?.intValue ?? 0
+                let index = (dict["index"] as? NSNumber)?.intValue ?? 0
+                self.findMatchCount = count
+                self.findCurrentMatch = index
+            }
+        }
+    }
+
     public func goBack() { _ = webView?.goBack() }
     public func goForward() { _ = webView?.goForward() }
     public func reload() { _ = webView?.reload() }
@@ -109,6 +192,9 @@ public final class TabPane: ObservableObject, Identifiable {
     func applyMutedOnLoad() {
         applyMuted()
         applyUserCSS()
+        if isFindBarVisible, !findQuery.isEmpty {
+            performFind(backwards: false, reset: true)
+        }
     }
 
     /// 現在のユーザーCSSをページへ再適用する。

@@ -50,16 +50,28 @@ public final class ShortcutMonitor {
         public var focusPreviousTab: () -> Void
         public var focusNextTab: () -> Void
         public var selectTabPosition: (Int) -> Void
+        public var findInPage: () -> Void
+        public var findNextInPage: (Bool) -> Void
+        public var hasVisibleFindBar: () -> Bool
+        public var closeFindInPage: () -> Void
         public init(addTab: @escaping () -> Void, closeActiveTab: @escaping () -> Void,
                     reloadActiveTab: @escaping () -> Void = {},
                     focusPreviousTab: @escaping () -> Void, focusNextTab: @escaping () -> Void,
-                    selectTabPosition: @escaping (Int) -> Void) {
+                    selectTabPosition: @escaping (Int) -> Void,
+                    findInPage: @escaping () -> Void = {},
+                    findNextInPage: @escaping (Bool) -> Void = { _ in },
+                    hasVisibleFindBar: @escaping () -> Bool = { false },
+                    closeFindInPage: @escaping () -> Void = {}) {
             self.addTab = addTab
             self.closeActiveTab = closeActiveTab
             self.reloadActiveTab = reloadActiveTab
             self.focusPreviousTab = focusPreviousTab
             self.focusNextTab = focusNextTab
             self.selectTabPosition = selectTabPosition
+            self.findInPage = findInPage
+            self.findNextInPage = findNextInPage
+            self.hasVisibleFindBar = hasVisibleFindBar
+            self.closeFindInPage = closeFindInPage
         }
     }
 
@@ -80,6 +92,17 @@ public final class ShortcutMonitor {
 
     private func handle(_ event: NSEvent) -> NSEvent? {
         let flags = event.modifierFlags
+        // 検索バーのフォーカスが外れていても Esc で閉じられるようにする。
+        // ダイアログ（シート）表示中はそちらの Esc を優先する。
+        if event.keyCode == 53, !flags.contains(.command), !flags.contains(.control), !flags.contains(.option),
+           actions.hasVisibleFindBar(),
+           NSApp.modalWindow == nil,
+           NSApp.keyWindow?.isSheet != true,
+           NSApp.keyWindow?.attachedSheet == nil,
+           NSApp.mainWindow?.attachedSheet == nil {
+            actions.closeFindInPage()
+            return nil
+        }
         guard flags.contains(.command), !flags.contains(.control) else { return event }
         let alt = flags.contains(.option)
         let shift = flags.contains(.shift)
@@ -88,6 +111,8 @@ public final class ShortcutMonitor {
             return nil
         }
         switch chars {
+        case "f" where !alt && !shift: actions.findInPage()
+        case "g" where !alt, "G" where !alt: actions.findNextInPage(shift)
         case "t" where !alt && !shift: actions.addTab()
         case "r" where !alt && !shift: actions.reloadActiveTab()
         case "w" where !alt && !shift: actions.closeActiveTab()

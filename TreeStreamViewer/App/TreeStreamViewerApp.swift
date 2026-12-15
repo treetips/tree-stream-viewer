@@ -51,7 +51,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             reloadActiveTab: { [weak vm] in vm?.activePane?.reload() },
             focusPreviousTab: { [weak vm] in vm?.focusPreviousTab() },
             focusNextTab: { [weak vm] in vm?.focusNextTab() },
-            selectTabPosition: { [weak vm] position in vm?.selectTabPosition(position) }
+            selectTabPosition: { [weak vm] position in vm?.selectTabPosition(position) },
+            findInPage: { [weak vm] in vm?.activePane?.openFindBar() },
+            findNextInPage: { [weak vm] backwards in vm?.activePane?.findNext(backwards: backwards) },
+            hasVisibleFindBar: { [weak vm] in
+                guard let pane = vm?.activePane, pane.isFindBarVisible else { return false }
+                if pane.isFindFieldFocused { return true }
+                guard let responder = NSApp.keyWindow?.firstResponder else { return false }
+                return WebEditingShortcut.responderChainContainsWebView(responder)
+            },
+            closeFindInPage: { [weak vm] in vm?.activePane?.closeFindBar() }
         ))
         monitor.install()
         shortcutMonitor = monitor

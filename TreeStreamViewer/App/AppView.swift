@@ -511,7 +511,83 @@ public struct AppView: View {
                 RoundedRectangle(cornerRadius: 6)
                     .stroke(isActive ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isActive ? 2 : 1)
             )
+            .overlay(alignment: .topTrailing) {
+                if pane.isFindBarVisible {
+                    FindBar(pane: pane)
+                        .padding(.top, 8)
+                        .padding(.trailing, 8)
+                }
+            }
             .id(pane.id)
+    }
+}
+
+/// WebView 上のページ内検索バー。
+private struct FindBar: View {
+    @ObservedObject var pane: TabPane
+    @FocusState private var fieldFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            TextField("ページ内を検索", text: Binding(
+                get: { pane.findQuery },
+                set: { pane.setFindQuery($0) }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 180)
+            .focused($fieldFocused)
+            .onSubmit {
+                let backwards = NSEvent.modifierFlags.contains(.shift)
+                pane.findNext(backwards: backwards)
+            }
+            .onExitCommand {
+                pane.closeFindBar()
+            }
+
+            Text(pane.findQuery.isEmpty ? "" : (pane.findMatchCount == 0 ? "一致なし" : "\(pane.findCurrentMatch)/\(pane.findMatchCount)"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44, alignment: .leading)
+
+            Button {
+                pane.findNext(backwards: true)
+            } label: {
+                Image(systemName: "chevron.up")
+            }
+            .buttonStyle(.borderless)
+            .help("前の一致")
+            .disabled(pane.findMatchCount == 0)
+
+            Button {
+                pane.findNext(backwards: false)
+            } label: {
+                Image(systemName: "chevron.down")
+            }
+            .buttonStyle(.borderless)
+            .help("次の一致")
+            .disabled(pane.findMatchCount == 0)
+
+            Button {
+                pane.closeFindBar()
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.borderless)
+            .help("検索を閉じる")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor), lineWidth: 1))
+        .onAppear {
+            fieldFocused = true
+        }
+        .onChange(of: pane.findBarFocusToken) {
+            fieldFocused = true
+        }
+        .onChange(of: fieldFocused) {
+            pane.isFindFieldFocused = fieldFocused
+        }
     }
 }
 
@@ -542,6 +618,13 @@ struct TileGridView: View {
                                                 .stroke(pane.id == viewModel.activePaneID ? Color.accentColor : Color(nsColor: .separatorColor),
                                                         lineWidth: pane.id == viewModel.activePaneID ? 2 : 1)
                                         )
+                                        .overlay(alignment: .topTrailing) {
+                                            if pane.id == viewModel.activePaneID, pane.isFindBarVisible {
+                                                FindBar(pane: pane)
+                                                    .padding(.top, 8)
+                                                    .padding(.trailing, 8)
+                                            }
+                                        }
                                         .id(pane.id)
                                 }
                             }
