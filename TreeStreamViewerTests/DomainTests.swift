@@ -144,7 +144,7 @@ final class DomainTests: XCTestCase {
         let original = ContextMenuLocalizer.language
         defer { ContextMenuLocalizer.language = original }
         ContextMenuLocalizer.language = .japanese
-        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Copy", action: Selector("copy:")), "コピー")
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Copy", action: NSSelectorFromString("copy:")), "コピー")
         XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Open Link in New Window", action: nil), "新しいウィンドウでリンクを開く")
         XCTAssertNil(ContextMenuLocalizer.localizedTitle("Unknown", action: nil))
     }
@@ -179,14 +179,14 @@ final class DomainTests: XCTestCase {
         let original = ContextMenuLocalizer.language
         defer { ContextMenuLocalizer.language = original }
         ContextMenuLocalizer.language = .english
-        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Copy", action: Selector("copy:")), "Copy")
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Copy", action: NSSelectorFromString("copy:")), "Copy")
         XCTAssertEqual(ContextMenuLocalizer.localizedTitle("コピー", action: nil), "Copy")
         XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Open Link in New Window", action: nil), "Open Link in New Window")
     }
 
     func testWebEditingShortcut() {
-        XCTAssertEqual(WebEditingShortcut.action(characters: "v", alt: false, shift: false), Selector("paste:"))
-        XCTAssertEqual(WebEditingShortcut.action(characters: "Z", alt: false, shift: true), Selector("redo:"))
+        XCTAssertEqual(WebEditingShortcut.action(characters: "v", alt: false, shift: false), NSSelectorFromString("paste:"))
+        XCTAssertEqual(WebEditingShortcut.action(characters: "Z", alt: false, shift: true), NSSelectorFromString("redo:"))
         XCTAssertNil(WebEditingShortcut.action(characters: "v", alt: true, shift: false))
     }
 }

@@ -253,9 +253,8 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         let result: (URL, URLResponse)
         do {
             result = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(URL, URLResponse), Error>) in
-                delegate.continuation = continuation
                 let task = session.downloadTask(with: url)
-                delegate.task = task
+                delegate.setContinuation(continuation)
                 task.resume()
             }
         } catch let error as AppUpdaterError {
@@ -531,9 +530,10 @@ private extension URL {
 }
 
 /// URLSession のダウンロード進捗を転送するデリゲート。
-private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate {
-    var continuation: CheckedContinuation<(URL, URLResponse), Error>?
-    weak var task: URLSessionTask?
+/// 可変状態はロックで保護し、継続の再開はロックの外で行う。
+private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let stateLock = NSLock()
+    private var continuation: CheckedContinuation<(URL, URLResponse), Error>?
     private let onProgress: (UInt64, UInt64?) -> Void
     private let language: AppLanguage
     private let destination: URL
@@ -545,11 +545,20 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
         self.onProgress = onProgress
     }
 
+    func setContinuation(_ continuation: CheckedContinuation<(URL, URLResponse), Error>) {
+        stateLock.lock()
+        self.continuation = continuation
+        stateLock.unlock()
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         let now = Date()
-        if now.timeIntervalSince(lastUpdate) >= 0.1 {
-            lastUpdate = now
+        stateLock.lock()
+        let shouldReport = now.timeIntervalSince(lastUpdate) >= 0.1
+        if shouldReport { lastUpdate = now }
+        stateLock.unlock()
+        if shouldReport {
             let total: UInt64? = totalBytesExpectedToWrite > 0 ? UInt64(totalBytesExpectedToWrite) : nil
             onProgress(UInt64(totalBytesWritten), total)
         }
@@ -564,24 +573,29 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
                 try FileManager.default.removeItem(at: destination)
             }
             try FileManager.default.moveItem(at: location, to: destination)
-            continuation?.resume(returning: (destination, downloadTask.response ?? URLResponse()))
+            takeContinuation()?.resume(returning: (destination, downloadTask.response ?? URLResponse()))
         } catch {
-            continuation?.resume(throwing: error)
+            takeContinuation()?.resume(throwing: error)
         }
-        continuation = nil
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error else { return }
         // didFinishDownloadingTo 後に呼ばれる通常の完了では continuation は nil。
-        if continuation != nil {
-            if let http = task.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                continuation?.resume(throwing: AppUpdaterError.message(localizedString("更新ZIPの配布元が HTTP %lld を返しました（%@）", locale: appLocale(for: language), args: http.statusCode, task.currentRequest?.url?.absoluteString ?? "")))
-            } else {
-                continuation?.resume(throwing: AppUpdaterError.message(error.localizedDescription))
-            }
-            continuation = nil
+        guard let continuation = takeContinuation() else { return }
+        if let http = task.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            continuation.resume(throwing: AppUpdaterError.message(localizedString("更新ZIPの配布元が HTTP %lld を返しました（%@）", locale: appLocale(for: language), args: http.statusCode, task.currentRequest?.url?.absoluteString ?? "")))
+        } else {
+            continuation.resume(throwing: AppUpdaterError.message(error.localizedDescription))
         }
+    }
+
+    private func takeContinuation() -> CheckedContinuation<(URL, URLResponse), Error>? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        let current = continuation
+        continuation = nil
+        return current
     }
 
     private func totalBytesWritten(in task: URLSessionDownloadTask) -> Int64 {

@@ -11,16 +11,17 @@ public enum WebEditingShortcut {
     public static func action(characters: String, alt: Bool, shift: Bool) -> Selector? {
         if alt { return nil }
         switch (characters, shift) {
-        case ("v", false): return Selector("paste:")
-        case ("c", false): return Selector("copy:")
-        case ("x", false): return Selector("cut:")
-        case ("a", false): return Selector("selectAll:")
-        case ("z", false): return Selector("undo:")
-        case ("z", true), ("Z", true): return Selector("redo:")
+        case ("v", false): return NSSelectorFromString("paste:")
+        case ("c", false): return NSSelectorFromString("copy:")
+        case ("x", false): return NSSelectorFromString("cut:")
+        case ("a", false): return NSSelectorFromString("selectAll:")
+        case ("z", false): return NSSelectorFromString("undo:")
+        case ("z", true), ("Z", true): return NSSelectorFromString("redo:")
         default: return nil
         }
     }
 
+    @MainActor
     public static func forwardIfWebViewFocused(characters: String, alt: Bool, shift: Bool) -> Bool {
         guard let action = action(characters: characters, alt: alt, shift: shift) else { return false }
         guard let window = NSApp.keyWindow, let responder = window.firstResponder else { return false }
@@ -28,6 +29,7 @@ public enum WebEditingShortcut {
         return NSApp.sendAction(action, to: nil, from: nil)
     }
 
+    @MainActor
     static func responderChainContainsWebView(_ responder: NSResponder) -> Bool {
         var current: NSResponder? = responder
         while let candidate = current {
@@ -114,13 +116,17 @@ public final class ShortcutMonitor {
 /// WKWebView のコンテキストメニューの表示文言を日本語へ置き換える。
 /// 公開 API がないため、AppKit の willOpenMenu:withEvent: を差し替える（アクションは変更しない）。
 public enum ContextMenuLocalizer {
-    private static var installed = false
+    private static let stateLock = NSLock()
+    nonisolated(unsafe) private static var installed = false
+    nonisolated(unsafe) private static var storedLanguage: AppLanguage = .japanese
 
     public static func install() {
+        stateLock.lock()
+        defer { stateLock.unlock() }
         guard !installed else { return }
         installed = true
-        guard let original = class_getInstanceMethod(WKWebView.self, Selector("willOpenMenu:withEvent:")),
-              let replacement = class_getInstanceMethod(WKWebView.self, Selector("tsv_willOpenMenu:withEvent:")) else {
+        guard let original = class_getInstanceMethod(WKWebView.self, NSSelectorFromString("willOpenMenu:withEvent:")),
+              let replacement = class_getInstanceMethod(WKWebView.self, NSSelectorFromString("tsv_willOpenMenu:withEvent:")) else {
             return
         }
         // 両 selector の実装を入れ替え、tsv_ 側から元の実装を呼べるようにする。
@@ -139,19 +145,30 @@ public enum ContextMenuLocalizer {
     }
 
     /// 表示言語。ViewModelが設定変更時に伝える（既定は日本語で、テストの前提を安定させる）。
-    public static var language: AppLanguage = .japanese
+    public static var language: AppLanguage {
+        get {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            return storedLanguage
+        }
+        set {
+            stateLock.lock()
+            storedLanguage = newValue
+            stateLock.unlock()
+        }
+    }
 
     private static var resolvedLanguage: AppLanguage { language.resolved }
 
     /// アクションから引く項目の表示文言。日本語・英語の順。
     private static let actionTitles: [(Selector, String, String)] = [
-        (Selector("copy:"), "コピー", "Copy"),
-        (Selector("cut:"), "切り取り", "Cut"),
-        (Selector("paste:"), "ペースト", "Paste"),
-        (Selector("selectAll:"), "すべて選択", "Select All"),
-        (Selector("undo:"), "元に戻す", "Undo"),
-        (Selector("redo:"), "やり直す", "Redo"),
-        (Selector("delete:"), "削除", "Delete"),
+        (NSSelectorFromString("copy:"), "コピー", "Copy"),
+        (NSSelectorFromString("cut:"), "切り取り", "Cut"),
+        (NSSelectorFromString("paste:"), "ペースト", "Paste"),
+        (NSSelectorFromString("selectAll:"), "すべて選択", "Select All"),
+        (NSSelectorFromString("undo:"), "元に戻す", "Undo"),
+        (NSSelectorFromString("redo:"), "やり直す", "Redo"),
+        (NSSelectorFromString("delete:"), "削除", "Delete"),
     ]
 
     /// タイトルから引く項目。(英語の元タイトル, 日本語の元タイトル／日本語表示, 日本語表示, 英語表示)

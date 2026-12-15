@@ -5,6 +5,7 @@ import Foundation
 import WebKit
 
 /// WebView を持つペイン。ツールバーは共通のものがアクティブタブに対して働く。
+@MainActor
 public final class TabPane: ObservableObject, Identifiable {
     public let id: PaneId
     public let isPinned: Bool

@@ -94,9 +94,11 @@ public struct WebViewPaneView: NSViewRepresentable {
         }
 
         func attach(webView: WKWebView) {
-            titleObservation = webView.observe(\.title, options: [.new]) { [weak self] webView, _ in
-                guard let title = webView.title, !title.isEmpty else { return }
-                DispatchQueue.main.async { self?.pane?.updateTitle(title) }
+            titleObservation = webView.observe(\.title, options: [.new]) { [weak self] _, change in
+                guard let title = change.newValue ?? nil, !title.isEmpty else { return }
+                Task { @MainActor [weak self] in
+                    self?.pane?.updateTitle(title)
+                }
             }
         }
 
@@ -166,7 +168,7 @@ public struct WebViewPaneView: NSViewRepresentable {
         // MARK: - WKNavigationDelegate
 
         public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                            decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
             guard let url = navigationAction.request.url else {
                 decisionHandler(.cancel)
                 return
@@ -188,7 +190,7 @@ public struct WebViewPaneView: NSViewRepresentable {
         }
 
         public func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                            decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+                            decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
             // ダウンロードは開始しない。表示できないコンテンツはキャンセルする。
             decisionHandler(.allow)
         }
@@ -255,7 +257,7 @@ public struct WebViewPaneView: NSViewRepresentable {
         configuration.preferences = preferences
         // ピクチャーインピクチャーを許可する（全画面表示の前提条件）。
         // macOS SDK では直接プロパティが公開されていないため、存在する場合のみ設定する。
-        if configuration.responds(to: Selector("setAllowsPictureInPictureMediaPlayback:")) {
+        if configuration.responds(to: NSSelectorFromString("setAllowsPictureInPictureMediaPlayback:")) {
             configuration.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
         }
         // 全ペインで単一の永続プロファイル（既定の共有データストア）を共有し、ログイン状態を共有する。
