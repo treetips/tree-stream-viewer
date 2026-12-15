@@ -58,7 +58,7 @@ public enum WebViewScripts {
                 return NodeFilter.FILTER_ACCEPT;
             } });
             let escaped = '';
-            for (const ch of query) { escaped += '\\^$.*+?()[]{}|'.includes(ch) ? '\\' + ch : ch; }
+            for (const ch of query) { escaped += '\\\\^$.*+?()[]{}|'.includes(ch) ? '\\\\' + ch : ch; }
             const re = new RegExp(escaped, 'gi');
             let node;
             while ((node = walker.nextNode())) {
