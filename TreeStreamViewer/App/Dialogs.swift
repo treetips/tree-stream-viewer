@@ -105,11 +105,10 @@ public struct SettingsDialog: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
-                Image(systemName: "tree")
-                    .font(.system(size: 16))
+                Image("TreeIcon")
+                    .resizable()
+                    .scaledToFit()
                     .frame(width: 30, height: 30)
-                    .background(Color.secondary.opacity(0.2))
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("TreeStreamViewer").font(.callout.weight(.semibold))
                     Text("v\(AppInfo.version)")
@@ -343,11 +342,10 @@ public struct AboutContent: View {
             section(title: "アプリケーション") {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
-                        Image(systemName: "tree")
-                            .font(.system(size: 24))
+                        Image("TreeIcon")
+                            .resizable()
+                            .scaledToFit()
                             .frame(width: 50, height: 50)
-                            .background(Color.secondary.opacity(0.15))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
                         Text("TreeStreamViewer").font(.title3.weight(.semibold))
                     }
                     infoRow(label: "バージョン", value: AppInfo.version)

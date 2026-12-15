@@ -25,6 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsSubscription: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let icon = NSImage(named: "TreeIcon") {
+            NSApp.applicationIconImage = icon
+        }
         // タイトルバー領域をコンテンツに統合する（トラフィックライトは最上行に残る）。
         // Scene の windowStyle だけでは保存済みウィンドウでタイトルバー行が残る場合があるため、実ウィンドウにも適用する。
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
