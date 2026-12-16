@@ -182,19 +182,46 @@ public enum WebViewScripts {
     }
 }
 
+/// SwiftUI のレイアウトへサイズを渡さない WebView コンテナ。
+private final class WebViewContainer: NSView {
+    var passThroughHits = false
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize { .zero }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if passThroughHits { return nil }
+        guard let superview else { return nil }
+        let localPoint = convert(point, from: superview)
+        guard let webView = subviews.first, webView.frame.contains(localPoint) else { return nil }
+        return super.hitTest(point)
+    }
+}
+
+/// WebView の表示位置と状態。SwiftUI のモディファイアではなく NSView 側へ適用する。
+public struct WebViewPlacement: Equatable {
+    public let frame: CGRect
+    public let isVisible: Bool
+    public let isActive: Bool
+    public init(frame: CGRect, isVisible: Bool, isActive: Bool) {
+        self.frame = frame
+        self.isVisible = isVisible
+        self.isActive = isActive
+    }
+}
+
 /// WKWebView を SwiftUI から使う表現。ビューはペインごとに1つだけ生成し、再利用する。
 public struct WebViewPaneView: NSViewRepresentable {
     @ObservedObject public var pane: TabPane
-    public var isActive: Bool
+    public var placement: WebViewPlacement
 
-    public init(pane: TabPane, isActive: Bool) {
+    public init(pane: TabPane, placement: WebViewPlacement) {
         self.pane = pane
-        self.isActive = isActive
+        self.placement = placement
     }
 
     public final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         weak var pane: TabPane?
         private var titleObservation: NSKeyValueObservation?
+
 
         init(pane: TabPane) {
             self.pane = pane
@@ -338,10 +365,20 @@ public struct WebViewPaneView: NSViewRepresentable {
         Coordinator(pane: pane)
     }
 
-    public func makeNSView(context: Context) -> WKWebView {
+    public func makeNSView(context: Context) -> NSView {
+        let container = WebViewContainer(frame: .zero)
+        let webView: WKWebView
         if let existing = pane.webView {
-            return existing
+            webView = existing
+        } else {
+            webView = makeWebView(context: context)
         }
+        webView.removeFromSuperview()
+        container.addSubview(webView)
+        return container
+    }
+
+    private func makeWebView(context: Context) -> WKWebView {
         let controller = WKUserContentController()
         controller.add(context.coordinator, name: "ipc")
 
@@ -376,23 +413,31 @@ public struct WebViewPaneView: NSViewRepresentable {
         return webView
     }
 
-    public func updateNSView(_ nsView: WKWebView, context: Context) {
+    public func updateNSView(_ view: NSView, context: Context) {
         context.coordinator.pane = pane
+        guard let container = view as? WebViewContainer, let webView = pane.webView else { return }
+        // 位置・表示・ヒット判定は SwiftUI のモディファイアではなく NSView 側で適用する。
+        // 状態に応じてモディファイアを変えると NSView が付け外しされ、ページが再描画される。
+        if webView.frame != placement.frame { webView.frame = placement.frame }
+        let targetAlpha: CGFloat = placement.isVisible ? 1 : 0
+        if webView.alphaValue != targetAlpha { webView.alphaValue = targetAlpha }
+        webView.setAccessibilityHidden(!placement.isVisible)
+        container.passThroughHits = !placement.isVisible
         // ナビゲーション保留があれば適用する（make 後に navigate が呼ばれた場合）。
         if let pending = pane.pendingNavigationURL {
             pane.pendingNavigationURL = nil
             if let url = URL(string: pending) {
-                nsView.load(URLRequest(url: url))
+                webView.load(URLRequest(url: url))
             }
         }
-        if isActive {
+        if placement.isActive {
             // アクティブ化時にフォーカスを引き継ぐ。クリック直後は既にフォーカス済みのため安全。
             DispatchQueue.main.async {
-                if let window = nsView.window, window.firstResponder !== nsView {
+                if let window = webView.window, window.firstResponder !== webView {
                     // SwiftUI のタブ操作からのアクティブ化に限らず、WebView 表示時に必要。
                     // ただしアドレスバー入力中は奪わないため、ファーストレスポンダがテキスト系の場合は避ける。
                     if !(window.firstResponder is NSTextView) {
-                        window.makeFirstResponder(nsView)
+                        window.makeFirstResponder(webView)
                     }
                 }
             }

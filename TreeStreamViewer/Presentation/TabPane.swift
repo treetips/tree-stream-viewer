@@ -54,8 +54,8 @@ public final class TabPane: ObservableObject, Identifiable {
     /// 新規ウィンドウ要求（target=_blank / Cmd+クリック等）を新しいタブとして開くために呼ばれる。
     public var onNewTabRequested: ((String) -> Void)?
 
-    /// 生成済みのネイティブビュー。Infrastructure の表現が保持する。
-    public private(set) weak var webView: WKWebView?
+    /// 生成済みのネイティブビュー。SwiftUI が一時的に破棄しても再生成せず再利用するため強く保持する。
+    public private(set) var webView: WKWebView?
     var pendingNavigationURL: String?
 
     public init(id: PaneId, initialURL: String, isPinned: Bool) {

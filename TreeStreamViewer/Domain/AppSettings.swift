@@ -86,9 +86,8 @@ public struct AppSettings: Codable, Equatable {
         hoverPreviewAudioEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewAudioEnabled) ?? false
     }
 
-    /// URLをピン留め一覧へ追加する。重複と上限は無視する。
+    /// URLをピン留め一覧へ追加する。重複は無視する。
     public mutating func pinURL(_ url: String) {
-        if pinnedURLs.count >= maxPanes { return }
         if !pinnedURLs.contains(url) { pinnedURLs.append(url) }
     }
 

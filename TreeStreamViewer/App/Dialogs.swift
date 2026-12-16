@@ -430,7 +430,7 @@ public struct AboutContent: View {
         switch controller.state {
         case .available:
             Button("インストール") {
-                viewModel.openUpdateDialog()
+                viewModel.installUpdate()
             }
             .buttonStyle(.borderedProminent)
             .disabled(busy)
@@ -465,7 +465,7 @@ public struct AboutContent: View {
     }
 }
 
-/// 更新確認結果のダイアログ（シート）。
+/// 更新処理のエラー通知ダイアログ（シート）。更新の有無はピルとAbout画面へ反映する。
 public struct UpdateAlertDialog: View {
     @ObservedObject public var viewModel: AppViewModel
     public var alert: UpdateAlert
@@ -477,34 +477,8 @@ public struct UpdateAlertDialog: View {
     }
 
     public var body: some View {
-        let controller = viewModel.updateController
         VStack(alignment: .leading, spacing: 12) {
             switch alert.kind {
-            case let .available(info, currentVersion):
-                Text("アップデートが有ります").font(.headline)
-                Text("アプリ: v\(currentVersion) → v\(info.version)")
-                Text("ダウンロード後にアプリを置き換えます。完了後は任意のタイミングで再起動できます。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("後で") { close() }
-                    Button("インストール") {
-                        controller.alert = nil
-                        viewModel.installDialogUpdates()
-                        dismiss()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                }
-            case let .upToDate(currentVersion):
-                Text("お使いのアプリは最新です").font(.headline)
-                Text("現在のアプリバージョンは v\(currentVersion) です。")
-                HStack {
-                    Spacer()
-                    Button("閉じる") { close() }
-                        .keyboardShortcut(.defaultAction)
-                }
             case let .error(title, message):
                 Text(title).font(.headline)
                 Text(message)

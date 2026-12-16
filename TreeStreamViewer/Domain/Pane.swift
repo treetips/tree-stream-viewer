@@ -14,9 +14,6 @@ public struct PaneId: Hashable, Comparable, Codable, Transferable {
     public static func < (lhs: PaneId, rhs: PaneId) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// タブ（ペイン）の最大数。自動タイリングは最大3行・1行4タブを想定する。
-public let maxPanes = 12
-
 /// 現在のインデックスから前後のタブのインデックスを求める。端では循環する。
 public func adjacentIndex(current: Int?, count: Int, forward: Bool) -> Int? {
     if count == 0 { return nil }

@@ -461,36 +461,6 @@
         }
       }
     },
-    "ダウンロード後にアプリを置き換えます。完了後は任意のタイミングで再起動できます。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The app will be replaced after downloading. You can relaunch at any time when it finishes."
-          }
-        }
-      }
-    },
-    "後で": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Later"
-          }
-        }
-      }
-    },
-    "お使いのアプリは最新です": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You are using the latest version"
-          }
-        }
-      }
-    },
     "ファイル": {
       "localizations": {
         "en": {
@@ -777,16 +747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already pinned"
-          }
-        }
-      }
-    },
-    "タブは最大%lld個までです": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Maximum of %lld tabs"
           }
         }
       }

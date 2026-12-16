@@ -73,8 +73,6 @@ public enum UpdateState: Equatable {
 public struct UpdateAlert: Identifiable, Equatable {
     public let id = UUID()
     public enum Kind: Equatable {
-        case available(info: UpdateInfo, currentVersion: String)
-        case upToDate(currentVersion: String)
         case error(title: String, message: String)
     }
     public let kind: Kind
@@ -101,7 +99,6 @@ public final class UpdateController: ObservableObject {
     @Published public private(set) var noUpdateVisible = false
 
     private var available: UpdateInfo?
-    private var dialogInfo: UpdateInfo?
     private var hideTask: Task<Void, Never>?
 
     public init(appUpdater: any AppUpdater) {
@@ -147,11 +144,11 @@ public final class UpdateController: ObservableObject {
         }
     }
 
-    /// メニュー・About からの手動確認。結果をダイアログで通知する。
-    public func checkManually(onInfoMessage: ((String) -> Void)? = nil) {
+    /// メニュー・About からの手動確認。結果は状態として保持し、ピルとAbout画面へ反映する。
+    /// 更新の有無をダイアログで通知せず、エラー時のみダイアログを表示する。
+    public func checkManually() {
         if isBusy || alert != nil { return }
         if case .installed = state {
-            onInfoMessage?(localized("アプリの更新が完了しています。再起動してください。"))
             alert = UpdateAlert(kind: .error(title: localized("アップデート"), message: localized("アプリの更新が完了しています。再起動してください。")))
             return
         }
@@ -203,33 +200,13 @@ public final class UpdateController: ObservableObject {
             hideNotificationsAfterFailedCheck()
             alert = UpdateAlert(kind: .error(title: localized("アップデートを確認できませんでした"), message: errorMessage))
         } else if available == nil {
+            // 更新が無い場合はダイアログを出さず、ピルの一時表示とAboutの状態だけに留める。
             noUpdateVisible = true
             scheduleHide()
-            alert = UpdateAlert(kind: .upToDate(currentVersion: AppInfo.version))
-        } else {
-            openAvailableDialog()
         }
     }
 
-    // MARK: - ダイアログとインストール
-
-    /// 利用可能な更新を確認ダイアログで表示する。
-    public func openAvailableDialog() {
-        guard hasAppUpdate, alert == nil, let info = available else { return }
-        dialogInfo = info
-        alert = UpdateAlert(kind: .available(info: info, currentVersion: AppInfo.version))
-    }
-
-    /// 確認ダイアログで確定した更新を開始する。対象が変わっていれば現在の更新を改めて示す。
-    public func installDialogUpdates() {
-        guard let info = dialogInfo else { return }
-        dialogInfo = nil
-        if available != info {
-            openAvailableDialog()
-            return
-        }
-        startAppInstall()
-    }
+    // MARK: - インストール
 
     private func startAppInstall() {
         guard !isInstalling, let info = available else { return }
@@ -278,10 +255,9 @@ public final class UpdateController: ObservableObject {
         }
     }
 
-    /// 利用可能な更新をダイアログを介さず直接インストールする（ピルのダウンロードボタン）。
+    /// 利用可能な更新をダイアログを介さず直接インストールする（ピルとAboutのボタン）。
     public func installAvailableUpdate() {
         guard hasAppUpdate, !isInstalling else { return }
-        dialogInfo = nil
         startAppInstall()
     }
 

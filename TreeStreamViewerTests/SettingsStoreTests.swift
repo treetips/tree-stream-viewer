@@ -49,6 +49,16 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(sanitized.hoverPreviewAudioEnabled)
     }
 
+    func testSanitizeKeepsManyPinnedURLs() {
+        let urls = (0..<20).map { "https://pinned\($0).example/" }
+        XCTAssertEqual(JsonSettingsStore.sanitize(AppSettings(pinnedURLs: urls)).pinnedURLs, urls)
+    }
+
+    func testSessionSanitizeKeepsManyURLs() {
+        let urls = (0..<20).map { "https://subtab\($0).example/" }
+        XCTAssertEqual(JsonSessionStore.sanitize(TabSession(subtabURLs: urls)).subtabURLs, urls)
+    }
+
     func testSessionSanitizeNormalizesAndClamps() {
         let sanitized = JsonSessionStore.sanitize(TabSession(
             subtabURLs: ["example.com/a", "not a url", "example.com/a"], activeIndex: -5))
