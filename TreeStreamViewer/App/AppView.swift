@@ -466,6 +466,56 @@ public struct AppView: View {
 
     // MARK: - メイン領域
 
+    /// メイン領域内のペイン配置。表示しないペインもビューを残したまま隠す。
+    private struct PanePlacement {
+        let frame: CGRect
+        let isVisible: Bool
+        let isActive: Bool
+    }
+
+    private func panePlacements(in size: CGSize) -> [PaneId: PanePlacement] {
+        let hiddenFrame = CGRect(origin: .zero, size: size)
+        var placements: [PaneId: PanePlacement] = [:]
+        for pane in viewModel.panes {
+            placements[pane.id] = PanePlacement(frame: hiddenFrame, isVisible: false, isActive: false)
+        }
+        guard !viewModel.showsTiles else {
+            let subPanes = viewModel.subtabs.compactMap { viewModel.pane(id: $0) }
+            let layout = gridLayout(count: subPanes.count)
+            guard !layout.isEmpty else { return placements }
+            let gap: CGFloat = 4
+            let rows = max(layout.map { $0.reduce(0) { $0 + $1.rowSpan } }.max() ?? 1, 1)
+            let columnCount = layout.count
+            let contentWidth = max(size.width - gap * 2, 0)
+            let contentHeight = max(size.height - gap * 2, 0)
+            let columnWidth = max((contentWidth - gap * CGFloat(columnCount - 1)) / CGFloat(columnCount), 0)
+            let rowHeight = max((contentHeight - gap * CGFloat(rows - 1)) / CGFloat(rows), 0)
+            for (columnIndex, column) in layout.enumerated() {
+                var row = 0
+                for cell in column where subPanes.indices.contains(cell.tabIndex) {
+                    let pane = subPanes[cell.tabIndex]
+                    let frame = CGRect(
+                        x: gap + CGFloat(columnIndex) * (columnWidth + gap),
+                        y: gap + CGFloat(row) * (rowHeight + gap),
+                        width: columnWidth,
+                        height: rowHeight * CGFloat(cell.rowSpan) + gap * CGFloat(cell.rowSpan - 1)
+                    )
+                    placements[pane.id] = PanePlacement(
+                        frame: frame,
+                        isVisible: true,
+                        isActive: pane.id == viewModel.activePaneID
+                    )
+                    row += cell.rowSpan
+                }
+            }
+            return placements
+        }
+        if let active = viewModel.activePane, viewModel.visiblePaneIDs.contains(active.id) {
+            placements[active.id] = PanePlacement(frame: hiddenFrame, isVisible: true, isActive: true)
+        }
+        return placements
+    }
+
     @ViewBuilder
     private var mainArea: some View {
         if viewModel.panes.isEmpty {
@@ -475,50 +525,41 @@ public struct AppView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ZStack(alignment: .topLeading) {
-                // 表示していないペインは隠したまま保持する（音声停止を避ける）。
-                ForEach(viewModel.panes.filter { !viewModel.visiblePaneIDs.contains($0.id) }) { pane in
-                    WebViewPaneView(pane: pane, isActive: false)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .opacity(0)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .id(pane.id)
+            GeometryReader { geometry in
+                let placements = panePlacements(in: geometry.size)
+                ZStack(alignment: .topLeading) {
+                    Color(nsColor: .underPageBackgroundColor)
+                    // 全ペインを同じ階層に置いたまま、表示状態と位置だけを切り替える。
+                    // ビューを別階層へ移すと WKWebView が作り直されてページが再読込されるため。
+                    ForEach(viewModel.panes) { pane in
+                        let placement = placements[pane.id]
+                            ?? PanePlacement(frame: CGRect(origin: .zero, size: geometry.size), isVisible: false, isActive: false)
+                        WebViewPaneView(pane: pane, isActive: placement.isActive)
+                            .frame(width: placement.frame.width, height: placement.frame.height)
+                            .overlay {
+                                if placement.isVisible {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(placement.isActive ? Color.accentColor : Color(nsColor: .separatorColor),
+                                                lineWidth: placement.isActive ? 2 : 1)
+                                }
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if placement.isActive, pane.isFindBarVisible {
+                                    FindBar(pane: pane)
+                                        .padding(.top, 8)
+                                        .padding(.trailing, 8)
+                                }
+                            }
+                            .opacity(placement.isVisible ? 1 : 0)
+                            .allowsHitTesting(placement.isVisible)
+                            .accessibilityHidden(!placement.isVisible)
+                            .position(x: placement.frame.midX, y: placement.frame.midY)
+                    }
                 }
-                visiblePanes
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    @ViewBuilder
-    private var visiblePanes: some View {
-        if viewModel.showsTiles {
-            TileGridView(viewModel: viewModel)
-        } else if let pane = viewModel.activePane {
-            paneContainer(pane, isActive: true)
-        } else {
-            Color(nsColor: .underPageBackgroundColor)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    @ViewBuilder
-    private func paneContainer(_ pane: TabPane, isActive: Bool) -> some View {
-        WebViewPaneView(pane: pane, isActive: isActive)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(isActive ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isActive ? 2 : 1)
-            )
-            .overlay(alignment: .topTrailing) {
-                if pane.isFindBarVisible {
-                    FindBar(pane: pane)
-                        .padding(.top, 8)
-                        .padding(.trailing, 8)
-                }
-            }
-            .id(pane.id)
     }
 }
 
@@ -588,53 +629,5 @@ private struct FindBar: View {
         .onChange(of: fieldFocused) {
             pane.isFindFieldFocused = fieldFocused
         }
-    }
-}
-
-/// サブタブをタイル表示するグリッド。
-struct TileGridView: View {
-    @ObservedObject var viewModel: AppViewModel
-
-    var body: some View {
-        let subPanes = viewModel.subtabs.compactMap { viewModel.pane(id: $0) }
-        GeometryReader { geometry in
-            let layout = gridLayout(count: subPanes.count)
-            if layout.isEmpty {
-                Color.clear
-            } else {
-                let gap: CGFloat = 4
-                let rows = max(layout.map { $0.reduce(0) { $0 + $1.rowSpan } }.max() ?? 1, 1)
-                let unitHeight = (geometry.size.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
-                HStack(spacing: gap) {
-                    ForEach(Array(layout.enumerated()), id: \.offset) { _, column in
-                        VStack(spacing: gap) {
-                            ForEach(Array(column.enumerated()), id: \.offset) { _, cell in
-                                if subPanes.indices.contains(cell.tabIndex) {
-                                    let pane = subPanes[cell.tabIndex]
-                                    WebViewPaneView(pane: pane, isActive: pane.id == viewModel.activePaneID)
-                                        .frame(height: unitHeight * CGFloat(cell.rowSpan) + gap * CGFloat(cell.rowSpan - 1))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 6)
-                                                .stroke(pane.id == viewModel.activePaneID ? Color.accentColor : Color(nsColor: .separatorColor),
-                                                        lineWidth: pane.id == viewModel.activePaneID ? 2 : 1)
-                                        )
-                                        .overlay(alignment: .topTrailing) {
-                                            if pane.id == viewModel.activePaneID, pane.isFindBarVisible {
-                                                FindBar(pane: pane)
-                                                    .padding(.top, 8)
-                                                    .padding(.trailing, 8)
-                                            }
-                                        }
-                                        .id(pane.id)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(gap)
-            }
-        }
-        .background(Color(nsColor: .underPageBackgroundColor))
     }
 }
