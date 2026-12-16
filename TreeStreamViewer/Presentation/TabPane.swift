@@ -69,6 +69,28 @@ public final class TabPane: ObservableObject, Identifiable {
 
     func attach(webView: WKWebView) {
         self.webView = webView
+        installUserContentScripts(on: webView)
+    }
+
+    /// ドキュメント開始時に注入するスクリプト群を現在の状態で張り直す。
+    private func installUserContentScripts(on webView: WKWebView) {
+        let controller = webView.configuration.userContentController
+        controller.removeAllUserScripts()
+        controller.addUserScript(WKUserScript(
+            source: WebViewScripts.uiScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false))
+        controller.addUserScript(WKUserScript(
+            source: WebViewScripts.mediaPolicyScript(
+                paneMuted: isMuted,
+                hoverVideo: hoverPreviewEnabled,
+                hoverAudio: hoverPreviewAudioEnabled),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false))
+        controller.addUserScript(WKUserScript(
+            source: WebViewScripts.userCSSScript(styles: userCSSStyles),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true))
     }
 
     func updateTitle(_ value: String) {
@@ -185,13 +207,23 @@ public final class TabPane: ObservableObject, Identifiable {
 
     private func applyMuted() {
         guard let webView else { return }
-        let script = WebViewScripts.mediaPolicyScript(paneMuted: isMuted, hoverVideo: hoverPreviewEnabled, hoverAudio: hoverPreviewAudioEnabled)
+        // 次回の読み込みでも現在のミュート方針が注入されるようスクリプトを更新する。
+        installUserContentScripts(on: webView)
+        evaluateMediaPolicy(on: webView)
+    }
+
+    private func evaluateMediaPolicy(on webView: WKWebView) {
+        let script = WebViewScripts.mediaPolicyScript(
+            paneMuted: isMuted,
+            hoverVideo: hoverPreviewEnabled,
+            hoverAudio: hoverPreviewAudioEnabled)
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
     func applyMutedOnLoad() {
-        applyMuted()
-        applyUserCSS()
+        guard let webView else { return }
+        evaluateMediaPolicy(on: webView)
+        evaluateUserCSS(on: webView)
         if isFindBarVisible, !findQuery.isEmpty {
             performFind(backwards: false, reset: true)
         }
@@ -200,6 +232,12 @@ public final class TabPane: ObservableObject, Identifiable {
     /// 現在のユーザーCSSをページへ再適用する。
     public func applyUserCSS() {
         guard let webView else { return }
+        // 次回の読み込みでも現在のスタイルが注入されるようスクリプトを更新する。
+        installUserContentScripts(on: webView)
+        evaluateUserCSS(on: webView)
+    }
+
+    private func evaluateUserCSS(on webView: WKWebView) {
         let script = WebViewScripts.userCSSScript(styles: userCSSStyles)
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
