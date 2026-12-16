@@ -47,6 +47,32 @@ public struct AddTabDialog: View {
     }
 }
 
+/// 列数設定に応じたタブの並びを数字付きの枠で示すプレビュー。
+private struct TabLayoutPreview: View {
+    let columns: Int
+
+    var body: some View {
+        // 3行になる見本を用意し、実際のレイアウト計算で列ごとの並びを求める。
+        let sampleCount = max(columns * 3 - 1, 1)
+        let layout = gridLayout(count: sampleCount, columns: columns)
+        HStack(alignment: .top, spacing: 6) {
+            ForEach(Array(layout.enumerated()), id: \.offset) { _, column in
+                VStack(spacing: 6) {
+                    ForEach(column, id: \.tabIndex) { cell in
+                        Text("\(cell.tabIndex + 1)")
+                            .font(.caption2.monospacedDigit())
+                            .frame(width: 24, height: 24)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: .controlBackgroundColor)))
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(nsColor: .separatorColor), lineWidth: 1))
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor)))
+    }
+}
+
 /// 設定ダイアログ。サイドバーで項目を切り替え、右側にグループカード形式で設定を表示する。
 /// ピン留めと外観・文字の大きさ・言語は即時反映される。
 public struct SettingsDialog: View {
@@ -212,6 +238,28 @@ public struct SettingsDialog: View {
                     .pickerStyle(.segmented)
                     .frame(width: 200)
                 }
+                Divider().padding(.horizontal, 16)
+                settingsRow(label: "タブの列数") {
+                    HStack(spacing: 8) {
+                        Slider(value: Binding(
+                            get: { Double(viewModel.subtabColumns) },
+                            set: { viewModel.subtabColumns = Int($0.rounded()) }
+                        ), in: Double(subtabColumnRange.lowerBound)...Double(subtabColumnRange.upperBound), step: 1)
+                        .frame(width: 180)
+                        Text("\(viewModel.subtabColumns)列")
+                            .frame(width: 48, alignment: .trailing)
+                        Image(systemName: "info.circle")
+                            .help("左の列から縦にタブが並び、この数だけ列が並びます。")
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("並びのプレビュー")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TabLayoutPreview(columns: viewModel.subtabColumns)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
                 Divider().padding(.horizontal, 16)
                 settingsRow(label: "ホバー時に動画を再生") {
                     Toggle("", isOn: Binding(get: { viewModel.hoverPreviewEnabled }, set: { viewModel.hoverPreviewEnabled = $0 }))

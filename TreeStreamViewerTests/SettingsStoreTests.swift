@@ -17,11 +17,13 @@ final class SettingsStoreTests: XCTestCase {
         let store = tempStore()
         defer { try? FileManager.default.removeItem(at: store.path) }
         store.save(AppSettings(pinnedURLs: ["youtube.com/@example", "not a url"],
-                                appearanceIndex: 9, fontSizeIndex: 1, languageIndex: 1))
+                                appearanceIndex: 9, fontSizeIndex: 1, languageIndex: 1,
+                                subtabColumns: 6))
         let loaded = store.load()
         XCTAssertEqual(loaded.pinnedURLs, ["https://youtube.com/@example"])
         XCTAssertEqual(loaded.appearanceIndex, 0)
         XCTAssertEqual(loaded.fontSizeIndex, 1)
+        XCTAssertEqual(loaded.subtabColumns, 6)
     }
 
     func testSanitizeClamps() {
@@ -40,6 +42,18 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(sanitized.appearanceIndex, 0)
         XCTAssertEqual(sanitized.fontSizeIndex, 1)
         XCTAssertEqual(sanitized.languageIndex, 1)
+    }
+
+    func testSanitizeClampsSubtabColumns() {
+        XCTAssertEqual(JsonSettingsStore.sanitize(AppSettings(subtabColumns: 0)).subtabColumns, 1)
+        XCTAssertEqual(JsonSettingsStore.sanitize(AppSettings(subtabColumns: 99)).subtabColumns, 10)
+        XCTAssertEqual(JsonSettingsStore.sanitize(AppSettings(subtabColumns: 6)).subtabColumns, 6)
+    }
+
+    func testSubtabColumnsDefaultAndLegacyDecode() {
+        XCTAssertEqual(AppSettings().subtabColumns, 5)
+        let legacy = try? JSONDecoder().decode(AppSettings.self, from: Data("{\"pinned_urls\":[]}".utf8))
+        XCTAssertEqual(legacy?.subtabColumns, 5)
     }
 
     func testSanitizePreservesHoverSettings() {

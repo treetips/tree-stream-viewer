@@ -1,4 +1,4 @@
-//! タブ数に応じた固定グリッドのレイアウト計算。
+//! タブ数と列数に応じたグリッドのレイアウト計算。
 
 /// グリッド内の1タブの配置。
 public struct GridCell: Equatable {
@@ -12,30 +12,43 @@ public struct GridCell: Equatable {
     }
 }
 
-/// タブ数から行数を求める。
-/// - 1〜4タブ: 1行
-/// - 5〜8タブ: 2行
-/// - 9〜12タブ: 3行
-/// 13タブ以上は4タブごとに1行を増やす。
-public func gridRowCount(count: Int) -> Int {
-    if count <= 0 { return 0 }
-    return (count + 3) / 4
+/// サブタブの列数の既定値（ワイドディスプレイを想定した5列）。
+public let defaultSubtabColumns = 5
+
+/// サブタブの列数として許可する範囲。
+public let subtabColumnRange = 1...10
+
+/// サブタブの列数を許可範囲へ丸める。
+public func clampedSubtabColumns(_ value: Int) -> Int {
+    min(max(value, subtabColumnRange.lowerBound), subtabColumnRange.upperBound)
 }
 
-/// タブ数から列数を求める（ceil(タブ数 / 行数)）。
-public func gridColumns(count: Int) -> Int {
-    if count == 0 { return 0 }
-    let rows = gridRowCount(count: count)
+/// タブ数と設定値から行数を求める。
+public func gridRowCount(count: Int, columns: Int) -> Int {
+    if count <= 0 { return 0 }
+    let capacity = clampedSubtabColumns(columns)
+    return (count + capacity - 1) / capacity
+}
+
+/// タブ数と設定値から実際の列数を求める。空の列は作らない。
+public func gridColumnCount(count: Int, columns: Int) -> Int {
+    if count <= 0 { return 0 }
+    let rows = gridRowCount(count: count, columns: columns)
     return (count + rows - 1) / rows
 }
 
-/// タブ数から列ごとの配置を求める。
-/// 固定グリッドを左上から縦方向に埋め、最終列に不足するセルは空白にせず、
-/// 直上のタブを縦に伸ばして統合する。
-public func gridLayout(count: Int) -> [[GridCell]] {
-    if count == 0 { return [] }
-    let rows = gridRowCount(count: count)
-    let cols = gridColumns(count: count)
+/// タブ数と設定値から実際の列数を求める。
+public func gridColumns(count: Int, columns: Int) -> Int {
+    gridColumnCount(count: count, columns: columns)
+}
+
+/// タブ数と設定値から列ごとの配置を求める。
+/// 左の列から縦方向に順序どおり並べ、空いた列が出ないよう行数を決める。
+/// 最終列に不足するセルは空白にせず、直上のタブを縦に伸ばして統合する。
+public func gridLayout(count: Int, columns: Int) -> [[GridCell]] {
+    let cols = gridColumnCount(count: count, columns: columns)
+    if cols == 0 { return [] }
+    let rows = gridRowCount(count: count, columns: columns)
     var result: [[GridCell]] = []
     result.reserveCapacity(cols)
     for col in 0..<cols {

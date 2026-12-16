@@ -53,15 +53,19 @@ public struct AppSettings: Codable, Equatable {
     public var hoverPreviewEnabled: Bool
     /// ホバー時の動画プレビューで音声を再生するか。
     public var hoverPreviewAudioEnabled: Bool
+    /// サブタブが横に何個並んだら改行するか。
+    public var subtabColumns: Int
 
     public init(pinnedURLs: [String] = [], appearanceIndex: Int = 0, fontSizeIndex: Int = 1, languageIndex: Int = 1,
-                hoverPreviewEnabled: Bool = true, hoverPreviewAudioEnabled: Bool = false) {
+                hoverPreviewEnabled: Bool = true, hoverPreviewAudioEnabled: Bool = false,
+                subtabColumns: Int = defaultSubtabColumns) {
         self.pinnedURLs = pinnedURLs
         self.appearanceIndex = appearanceIndex
         self.fontSizeIndex = fontSizeIndex
         self.languageIndex = languageIndex
         self.hoverPreviewEnabled = hoverPreviewEnabled
         self.hoverPreviewAudioEnabled = hoverPreviewAudioEnabled
+        self.subtabColumns = subtabColumns
     }
 
     /// 表示言語の選択。
@@ -74,6 +78,7 @@ public struct AppSettings: Codable, Equatable {
         case languageIndex = "language_index"
         case hoverPreviewEnabled = "hover_preview_enabled"
         case hoverPreviewAudioEnabled = "hover_preview_audio_enabled"
+        case subtabColumns = "subtab_columns"
     }
 
     public init(from decoder: Decoder) throws {
@@ -84,6 +89,7 @@ public struct AppSettings: Codable, Equatable {
         languageIndex = try c.decodeIfPresent(Int.self, forKey: .languageIndex) ?? 1
         hoverPreviewEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewEnabled) ?? true
         hoverPreviewAudioEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewAudioEnabled) ?? false
+        subtabColumns = try c.decodeIfPresent(Int.self, forKey: .subtabColumns) ?? defaultSubtabColumns
     }
 
     /// URLをピン留め一覧へ追加する。重複は無視する。

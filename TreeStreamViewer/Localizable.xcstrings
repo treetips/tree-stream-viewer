@@ -341,6 +341,46 @@
         }
       }
     },
+    "タブの列数": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab Columns"
+          }
+        }
+      }
+    },
+    "%lld列": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld columns"
+          }
+        }
+      }
+    },
+    "左の列から縦にタブが並び、この数だけ列が並びます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabs are arranged down each column; this sets the number of columns."
+          }
+        }
+      }
+    },
+    "並びのプレビュー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layout Preview"
+          }
+        }
+      }
+    },
     "小さい": {
       "localizations": {
         "en": {

@@ -53,6 +53,8 @@ public final class TabPane: ObservableObject, Identifiable {
     public var onActivate: (() -> Void)?
     /// 新規ウィンドウ要求（target=_blank / Cmd+クリック等）を新しいタブとして開くために呼ばれる。
     public var onNewTabRequested: ((String) -> Void)?
+    /// リダイレクト等でページのURLが変化したときに呼ばれる。セッション保存に使う。
+    public var onCurrentURLChanged: ((String) -> Void)?
 
     /// 生成済みのネイティブビュー。SwiftUI が一時的に破棄しても再生成せず再利用するため強く保持する。
     public private(set) var webView: WKWebView?
@@ -98,7 +100,10 @@ public final class TabPane: ObservableObject, Identifiable {
     }
 
     func updateCurrentURL(_ value: String) {
-        if currentURL != value { currentURL = value }
+        if currentURL != value {
+            currentURL = value
+            onCurrentURLChanged?(value)
+        }
     }
 
     func updateFaviconURL(_ value: String?) {
@@ -110,7 +115,7 @@ public final class TabPane: ObservableObject, Identifiable {
     }
 
     public func navigate(to url: String) {
-        currentURL = url
+        updateCurrentURL(url)
         if let webView {
             // 表示中ならそのまま読み込む。保留にすると次回 updateNSView で二重に読み込まれる。
             pendingNavigationURL = nil

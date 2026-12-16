@@ -161,6 +161,38 @@ final class UpdateControllerTests: XCTestCase {
         XCTAssertEqual(saved.activeIndex, 0)
     }
 
+    /// サブタブの列数設定が即時に保存され、範囲外の値が丸められることを確認する。
+    func testSubtabColumnsSettingPersistsAndClamps() {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-columns-settings-\(UUID().uuidString).json"))
+        let viewModel = AppViewModel(settingsStore: settingsStore,
+                                     appUpdater: StubUpdater(),
+                                     sessionStore: JsonSessionStore(path: dir.appendingPathComponent("tsv-columns-session-\(UUID().uuidString).json")),
+                                     userCSSStore: JsonUserCSSStore(path: dir.appendingPathComponent("tsv-columns-usercss-\(UUID().uuidString).json")))
+        XCTAssertEqual(viewModel.subtabColumns, 5)
+        viewModel.subtabColumns = 6
+        XCTAssertEqual(settingsStore.load().subtabColumns, 6)
+        viewModel.subtabColumns = 99
+        XCTAssertEqual(viewModel.subtabColumns, 10)
+        XCTAssertEqual(settingsStore.load().subtabColumns, 10)
+    }
+
+    /// リダイレクトでURLが変わったとき、そのURLがセッションへ保存されることを確認する。
+    func testSessionSavedWhenPaneURLChanges() async throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-redirect-settings-\(UUID().uuidString).json"))
+        let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-redirect-session-\(UUID().uuidString).json"))
+        let viewModel = AppViewModel(
+            settingsStore: settingsStore,
+            appUpdater: StubUpdater(),
+            sessionStore: sessionStore,
+            userCSSStore: JsonUserCSSStore(path: dir.appendingPathComponent("tsv-redirect-usercss-\(UUID().uuidString).json")))
+        let id = viewModel.createSubtab(url: "https://a.example/original")
+        viewModel.pane(id: id)?.updateCurrentURL("https://b.example/redirected")
+        try await Task.sleep(nanoseconds: 700_000_000)
+        XCTAssertEqual(sessionStore.load().subtabURLs, ["https://b.example/redirected"])
+    }
+
     /// サブタブは固定の上限なしで追加できることを確認する。
     func testManySubtabsHaveNoLimit() throws {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
