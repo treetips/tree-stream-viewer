@@ -482,7 +482,7 @@ public struct AppView: View {
             naturalFrames[pane.id] = fullFrame
         }
         let subPanes = viewModel.subtabs.compactMap { viewModel.pane(id: $0) }
-        let layout = gridLayout(count: subPanes.count)
+        let layout = gridLayout(count: subPanes.count, columns: viewModel.subtabColumns)
         if !layout.isEmpty {
             let gap: CGFloat = 4
             let rows = max(layout.map { $0.reduce(0) { $0 + $1.rowSpan } }.max() ?? 1, 1)

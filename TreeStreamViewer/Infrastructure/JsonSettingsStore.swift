@@ -30,7 +30,8 @@ public final class JsonSettingsStore: SettingsStore {
             fontSizeIndex: clampIndex(settings.fontSizeIndex, defaultValue: 1),
             languageIndex: clampIndex(settings.languageIndex, defaultValue: 1),
             hoverPreviewEnabled: settings.hoverPreviewEnabled,
-            hoverPreviewAudioEnabled: settings.hoverPreviewAudioEnabled
+            hoverPreviewAudioEnabled: settings.hoverPreviewAudioEnabled,
+            subtabColumns: clampedSubtabColumns(settings.subtabColumns)
         )
     }
 

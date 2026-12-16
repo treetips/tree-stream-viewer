@@ -40,36 +40,55 @@ final class DomainTests: XCTestCase {
     }
 
     func testGridRowCountAndColumns() {
-        XCTAssertEqual(gridRowCount(count: 1), 1)
-        XCTAssertEqual(gridRowCount(count: 4), 1)
-        XCTAssertEqual(gridRowCount(count: 5), 2)
-        XCTAssertEqual(gridRowCount(count: 8), 2)
-        XCTAssertEqual(gridRowCount(count: 9), 3)
-        XCTAssertEqual(gridRowCount(count: 12), 3)
-        XCTAssertEqual(gridColumns(count: 4), 4)
-        XCTAssertEqual(gridColumns(count: 5), 3)
-        XCTAssertEqual(gridColumns(count: 7), 4)
-        XCTAssertEqual(gridColumns(count: 12), 4)
+        XCTAssertEqual(gridRowCount(count: 1, columns: 4), 1)
+        XCTAssertEqual(gridRowCount(count: 4, columns: 4), 1)
+        XCTAssertEqual(gridRowCount(count: 5, columns: 4), 2)
+        XCTAssertEqual(gridRowCount(count: 8, columns: 4), 2)
+        XCTAssertEqual(gridRowCount(count: 9, columns: 4), 3)
+        XCTAssertEqual(gridRowCount(count: 12, columns: 4), 3)
+        XCTAssertEqual(gridColumns(count: 4, columns: 4), 4)
+        XCTAssertEqual(gridColumns(count: 5, columns: 4), 3)
+        XCTAssertEqual(gridColumns(count: 7, columns: 8), 7)
+        XCTAssertEqual(gridColumns(count: 12, columns: 2), 2)
+        XCTAssertEqual(gridColumns(count: 0, columns: 4), 0)
     }
 
-    func testGridLayoutMerges() {
-        XCTAssertEqual(gridLayout(count: 5), [
+    func testGridLayoutOrdersDownColumns() {
+        // 7タブを3列で並べると、横から見た並びは 1,4,7 / 2,5 / 3,6 になる。
+        XCTAssertEqual(gridLayout(count: 7, columns: 3), [
+            [GridCell(tabIndex: 0, rowSpan: 1), GridCell(tabIndex: 1, rowSpan: 1), GridCell(tabIndex: 2, rowSpan: 1)],
+            [GridCell(tabIndex: 3, rowSpan: 1), GridCell(tabIndex: 4, rowSpan: 1), GridCell(tabIndex: 5, rowSpan: 1)],
+            [GridCell(tabIndex: 6, rowSpan: 3)],
+        ])
+        XCTAssertEqual(gridLayout(count: 5, columns: 4), [
             [GridCell(tabIndex: 0, rowSpan: 1), GridCell(tabIndex: 1, rowSpan: 1)],
             [GridCell(tabIndex: 2, rowSpan: 1), GridCell(tabIndex: 3, rowSpan: 1)],
             [GridCell(tabIndex: 4, rowSpan: 2)],
         ])
-        XCTAssertEqual(gridLayout(count: 10).last, [GridCell(tabIndex: 9, rowSpan: 3)])
-        XCTAssertEqual(gridLayout(count: 1), [[GridCell(tabIndex: 0, rowSpan: 1)]])
-        XCTAssertTrue(gridLayout(count: 0).isEmpty)
+        XCTAssertEqual(gridLayout(count: 8, columns: 4), [
+            [GridCell(tabIndex: 0, rowSpan: 1), GridCell(tabIndex: 1, rowSpan: 1)],
+            [GridCell(tabIndex: 2, rowSpan: 1), GridCell(tabIndex: 3, rowSpan: 1)],
+            [GridCell(tabIndex: 4, rowSpan: 1), GridCell(tabIndex: 5, rowSpan: 1)],
+            [GridCell(tabIndex: 6, rowSpan: 1), GridCell(tabIndex: 7, rowSpan: 1)],
+        ])
+        XCTAssertEqual(gridLayout(count: 3, columns: 2), [
+            [GridCell(tabIndex: 0, rowSpan: 1), GridCell(tabIndex: 1, rowSpan: 1)],
+            [GridCell(tabIndex: 2, rowSpan: 2)],
+        ])
+        XCTAssertEqual(gridLayout(count: 1, columns: 4), [[GridCell(tabIndex: 0, rowSpan: 1)]])
+        XCTAssertTrue(gridLayout(count: 0, columns: 4).isEmpty)
     }
 
     func testGridLayoutCoversAll() {
-        for count in 1...12 {
-            let layout = gridLayout(count: count)
-            let seen = layout.flatMap { $0.map { $0.tabIndex } }.sorted()
-            XCTAssertEqual(seen, Array(0..<count), "count \(count)")
-            for column in layout {
-                XCTAssertEqual(column.reduce(0) { $0 + $1.rowSpan }, gridRowCount(count: count))
+        for columns in subtabColumnRange {
+            for count in 1...20 {
+                let layout = gridLayout(count: count, columns: columns)
+                let seen = layout.flatMap { $0.map { $0.tabIndex } }.sorted()
+                XCTAssertEqual(seen, Array(0..<count), "count \(count), columns \(columns)")
+                XCTAssertEqual(layout.count, gridColumns(count: count, columns: columns))
+                for column in layout {
+                    XCTAssertEqual(column.reduce(0) { $0 + $1.rowSpan }, gridRowCount(count: count, columns: columns))
+                }
             }
         }
     }

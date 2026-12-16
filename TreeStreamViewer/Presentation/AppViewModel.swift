@@ -158,6 +158,15 @@ public final class AppViewModel: ObservableObject {
     }
 
 
+    /// サブタブが横に並ぶ列数。変更は即時に設定ファイルへ保存される。
+    public var subtabColumns: Int {
+        get { settings.subtabColumns }
+        set {
+            settings.subtabColumns = clampedSubtabColumns(newValue)
+            saveSettings()
+        }
+    }
+
     /// 現在の表示言語ロケール。
     public var locale: Locale { appLocale(for: settings.language) }
 
@@ -341,6 +350,10 @@ public final class AppViewModel: ObservableObject {
         }
         pane.onNewTabRequested = { [weak self] newURL in
             self?.openNewTabInBackground(url: newURL)
+        }
+        // リダイレクトを含むURL変化をセッションへ反映する。
+        pane.onCurrentURLChanged = { [weak self] _ in
+            self?.saveSession()
         }
         // ペイン側のタイトル・URL・ミュート等の変化をタブバーへ反映する。
         paneSubscriptions[id] = pane.objectWillChange.sink { [weak self] _ in
