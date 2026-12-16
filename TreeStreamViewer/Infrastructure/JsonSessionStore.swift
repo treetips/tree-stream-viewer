@@ -16,11 +16,10 @@ public final class JsonSessionStore: SessionStore {
         self.init(path: home.appendingPathComponent(".config/tree-stream-viewer/session.json"))
     }
 
-    /// 読み込んだセッションを正規化する。無効なURLは落とし、件数は上限に収める。重複するURLは許容する。
+    /// 読み込んだセッションを正規化する。無効なURLは落とす。重複するURLは許容する。
     public static func sanitize(_ session: TabSession) -> TabSession {
         var urls: [String] = []
         for raw in session.subtabURLs {
-            if urls.count >= maxPanes { break }
             if case let .success(normalized) = normalizeUserURL(raw) {
                 urls.append(normalized)
             }

@@ -272,7 +272,7 @@ public final class AppViewModel: ObservableObject {
 
     private func restorePinnedPanes() {
         for url in settings.pinnedURLs {
-            _ = try? addPane(url: url, isPinned: true, activate: true)
+            addPane(url: url, isPinned: true, activate: true)
         }
     }
 
@@ -280,8 +280,7 @@ public final class AppViewModel: ObservableObject {
     private func restoreSession() {
         let session = sessionStore.load()
         for url in session.subtabURLs {
-            if panes.count >= maxPanes { break }
-            _ = try? createSubtab(url: url)
+            createSubtab(url: url)
         }
         let ordered = orderedTabIDs
         if ordered.indices.contains(session.activeIndex) {
@@ -330,11 +329,7 @@ public final class AppViewModel: ObservableObject {
     }
 
     @discardableResult
-    public func addPane(url: String, isPinned: Bool, activate: Bool) throws -> PaneId {
-        guard panes.count < maxPanes else {
-            throw NSError(domain: "TreeStreamViewer", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "タブは最大\(maxPanes)個までです"])
-        }
+    public func addPane(url: String, isPinned: Bool, activate: Bool) -> PaneId {
         let id = PaneId(nextPaneID)
         nextPaneID += 1
         let pane = TabPane(id: id, initialURL: url, isPinned: isPinned)
@@ -357,8 +352,8 @@ public final class AppViewModel: ObservableObject {
     }
 
     @discardableResult
-    public func createSubtab(url: String) throws -> PaneId {
-        let id = try addPane(url: url, isPinned: false, activate: false)
+    public func createSubtab(url: String) -> PaneId {
+        let id = addPane(url: url, isPinned: false, activate: false)
         subtabs.append(id)
         saveSession()
         return id
@@ -366,7 +361,7 @@ public final class AppViewModel: ObservableObject {
 
     /// Cmd+クリック等で開かれたページをサブタブとして末尾へ追加する。表示中のタブは切り替えない。
     public func openNewTabInBackground(url: String) {
-        _ = try? createSubtab(url: url)
+        createSubtab(url: url)
     }
 
     /// テキストエリアの各行をサブタブとして追加する。最後に追加したタブをアクティブにする。
@@ -378,7 +373,7 @@ public final class AppViewModel: ObservableObject {
             if trimmed.isEmpty { continue }
             switch normalizeUserURL(trimmed) {
             case let .success(url):
-                if let created = try? createSubtab(url: url) { lastAdded = created }
+                lastAdded = createSubtab(url: url)
             case let .failure(error):
                 print("[url]\(error.message)")
             }
@@ -395,11 +390,7 @@ public final class AppViewModel: ObservableObject {
     public func addPinnedURL(_ url: String) -> Result<Void, URLPolicyError> {
         if settings.isPinned(url) { return .failure(URLPolicyError("既にピン留めされています")) }
         let activate = activePaneID == nil
-        do {
-            _ = try addPane(url: url, isPinned: true, activate: activate)
-        } catch {
-            return .failure(URLPolicyError(localized("タブは最大%lld個までです", maxPanes)))
-        }
+        addPane(url: url, isPinned: true, activate: activate)
         settings.pinURL(url)
         saveSettings()
         saveSession()
@@ -517,19 +508,14 @@ public final class AppViewModel: ObservableObject {
 
     // MARK: - 更新
 
-    /// メニュー・About からの手動確認。設定ダイアログ表示中は閉じてから確認する。
+    /// メニュー・About からの手動確認。結果はピルとAbout画面へ反映し、Aboutは開いたままにする。
     public func checkForUpdates() {
-        showingSettingsDialog = false
         updateController.checkManually()
     }
 
-    public func openUpdateDialog() {
-        showingSettingsDialog = false
-        updateController.openAvailableDialog()
-    }
-
-    public func installDialogUpdates() {
-        updateController.installDialogUpdates()
+    /// About画面のインストールボタンから確認ダイアログなしで更新を始める。
+    public func installUpdate() {
+        updateController.installAvailableUpdate()
     }
 
     public func retryUpdate() {

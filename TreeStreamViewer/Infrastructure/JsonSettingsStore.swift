@@ -20,7 +20,6 @@ public final class JsonSettingsStore: SettingsStore {
     public static func sanitize(_ settings: AppSettings) -> AppSettings {
         var pinned: [String] = []
         for raw in settings.pinnedURLs {
-            if pinned.count >= maxPanes { break }
             if case let .success(normalized) = normalizeUserURL(raw), !pinned.contains(normalized) {
                 pinned.append(normalized)
             }

@@ -14,6 +14,21 @@ final class StubUpdater: AppUpdater, @unchecked Sendable {
     func cleanupBackups() {}
 }
 
+final class ResultUpdater: AppUpdater, @unchecked Sendable {
+    private let result: UpdateInfo?
+    init(result: UpdateInfo?) { self.result = result }
+    func checkForUpdate() async throws -> UpdateInfo? { result }
+    func installUpdates(_ info: UpdateInfo) -> AsyncStream<InstallEvent> {
+        AsyncStream { continuation in
+            continuation.yield(.failed("stub"))
+            continuation.finish()
+        }
+    }
+    func launchApp(_ app: URL) throws {}
+    func restore(_ placement: AppPlacement) throws {}
+    func cleanupBackups() {}
+}
+
 @MainActor
 final class UpdateControllerTests: XCTestCase {
     private func info() -> UpdateInfo {
@@ -43,26 +58,30 @@ final class UpdateControllerTests: XCTestCase {
         XCTAssertEqual(UpdateController.appUpdateAvailableMessage(version: "1.2.3"), "アプリを v1.2.3 にアップデートできます。")
     }
 
-    /// 更新がある状態を返すスタブで、通知を閉じた後もダイアログを開けることを確認する。
-    func testOpenAvailableDialogAfterDismissingNotification() async throws {
-        final class AvailableUpdater: AppUpdater, @unchecked Sendable {
-            func checkForUpdate() async throws -> UpdateInfo? {
-                UpdateInfo(version: "0.2.0", url: "https://example.com/app.zip", sha256: String(repeating: "a", count: 64))
-            }
-            func installUpdates(_ info: UpdateInfo) -> AsyncStream<InstallEvent> { AsyncStream { $0.yield(.failed("stub")); $0.finish() } }
-            func launchApp(_ app: URL) throws {}
-            func restore(_ placement: AppPlacement) throws {}
-            func cleanupBackups() {}
+    /// 手動確認で更新が無い場合はダイアログを出さず、ピルとAboutの状態だけを更新する。
+    func testManualCheckWithoutUpdateShowsNoDialog() async throws {
+        let controller = UpdateController(appUpdater: StubUpdater())
+        controller.checkManually()
+        for _ in 0..<100 where controller.state != .upToDate {
+            try await Task.sleep(nanoseconds: 10_000_000)
         }
-        let controller = UpdateController(appUpdater: AvailableUpdater())
-        controller.checkBackground()
+        XCTAssertEqual(controller.state, .upToDate)
+        XCTAssertNil(controller.alert)
+        XCTAssertTrue(controller.noUpdateVisible)
+    }
+
+    /// 手動確認で更新が有る場合もダイアログを出さず、状態とピルだけを更新する。
+    func testManualCheckWithUpdateShowsNoDialog() async throws {
+        let controller = UpdateController(appUpdater: ResultUpdater(result: info()))
+        controller.checkManually()
         for _ in 0..<100 where !controller.hasAppUpdate {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertTrue(controller.hasAppUpdate)
+        XCTAssertNil(controller.alert)
         controller.dismissNotification()
-        controller.openAvailableDialog()
-        XCTAssertNotNil(controller.alert)
+        XCTAssertFalse(controller.isNotificationVisible)
+        XCTAssertTrue(controller.hasAppUpdate)
     }
 
     /// UpdateControllerの変更がViewModel経由で転送されることを確認する。
@@ -82,16 +101,7 @@ final class UpdateControllerTests: XCTestCase {
 
     /// ダウンロードボタンから確認ダイアログなしでインストールが始まることを確認する。
     func testInstallAvailableUpdateStartsDirectly() async throws {
-        final class AvailableUpdater: AppUpdater, @unchecked Sendable {
-            func checkForUpdate() async throws -> UpdateInfo? {
-                UpdateInfo(version: "0.2.0", url: "https://example.com/app.zip", sha256: String(repeating: "a", count: 64))
-            }
-            func installUpdates(_ info: UpdateInfo) -> AsyncStream<InstallEvent> { AsyncStream { $0.yield(.failed("stub")); $0.finish() } }
-            func launchApp(_ app: URL) throws {}
-            func restore(_ placement: AppPlacement) throws {}
-            func cleanupBackups() {}
-        }
-        let controller = UpdateController(appUpdater: AvailableUpdater())
+        let controller = UpdateController(appUpdater: ResultUpdater(result: info()))
         controller.checkBackground()
         for _ in 0..<100 where !controller.hasAppUpdate {
             try await Task.sleep(nanoseconds: 10_000_000)
@@ -127,7 +137,7 @@ final class UpdateControllerTests: XCTestCase {
         let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-save-settings-\(UUID().uuidString).json"))
         let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-save-session-\(UUID().uuidString).json"))
         let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore, userCSSStore: JsonUserCSSStore(path: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("tsv-usercss-\(UUID().uuidString).json")))
-        let id = try viewModel.createSubtab(url: "https://a.example/")
+        let id = viewModel.createSubtab(url: "https://a.example/")
         viewModel.activatePane(id, focus: false)
         try await Task.sleep(nanoseconds: 700_000_000)
         let saved = sessionStore.load()
@@ -141,14 +151,29 @@ final class UpdateControllerTests: XCTestCase {
         let settingsStore = JsonSettingsStore(path: dir.appendingPathComponent("tsv-adj-settings-\(UUID().uuidString).json"))
         let sessionStore = JsonSessionStore(path: dir.appendingPathComponent("tsv-adj-session-\(UUID().uuidString).json"))
         let viewModel = AppViewModel(settingsStore: settingsStore, appUpdater: StubUpdater(), sessionStore: sessionStore, userCSSStore: JsonUserCSSStore(path: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("tsv-usercss-\(UUID().uuidString).json")))
-        let first = try viewModel.createSubtab(url: "https://a.example/")
-        let second = try viewModel.createSubtab(url: "https://b.example/")
+        let first = viewModel.createSubtab(url: "https://a.example/")
+        let second = viewModel.createSubtab(url: "https://b.example/")
         viewModel.pane(id: first)?.updateCurrentURL("about:blank")
         viewModel.activatePane(second, focus: false)
         try await Task.sleep(nanoseconds: 700_000_000)
         let saved = sessionStore.load()
         XCTAssertEqual(saved.subtabURLs, ["https://b.example/"])
         XCTAssertEqual(saved.activeIndex, 0)
+    }
+
+    /// サブタブは固定の上限なしで追加できることを確認する。
+    func testManySubtabsHaveNoLimit() throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let viewModel = AppViewModel(
+            settingsStore: JsonSettingsStore(path: dir.appendingPathComponent("tsv-many-settings-\(UUID().uuidString).json")),
+            appUpdater: StubUpdater(),
+            sessionStore: JsonSessionStore(path: dir.appendingPathComponent("tsv-many-session-\(UUID().uuidString).json")),
+            userCSSStore: JsonUserCSSStore(path: dir.appendingPathComponent("tsv-many-usercss-\(UUID().uuidString).json")))
+        for index in 0..<24 {
+            viewModel.createSubtab(url: "https://tab\(index).example/")
+        }
+        XCTAssertEqual(viewModel.subtabs.count, 24)
+        XCTAssertEqual(viewModel.panes.count, 24)
     }
 
     /// ユーザーCSSの追加・削除で保存に反映されることを確認する。

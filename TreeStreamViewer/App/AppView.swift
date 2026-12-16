@@ -466,7 +466,7 @@ public struct AppView: View {
 
     // MARK: - メイン領域
 
-    /// メイン領域内のペイン配置。表示しないペインもビューを残したまま隠す。
+    /// メイン領域内のペイン配置。表示しないペインもビューを残したままWebView側で隠す。
     private struct PanePlacement {
         let frame: CGRect
         let isVisible: Bool
@@ -474,15 +474,16 @@ public struct AppView: View {
     }
 
     private func panePlacements(in size: CGSize) -> [PaneId: PanePlacement] {
-        let hiddenFrame = CGRect(origin: .zero, size: size)
-        var placements: [PaneId: PanePlacement] = [:]
-        for pane in viewModel.panes {
-            placements[pane.id] = PanePlacement(frame: hiddenFrame, isVisible: false, isActive: false)
+        let fullFrame = CGRect(origin: .zero, size: size)
+        // 非表示中も各ペインの本来のフレームを保つ。全画面フレームで隠すと、
+        // 再表示の瞬間に全画面で一瞬描画されて元のタイルへ戻るため。
+        var naturalFrames: [PaneId: CGRect] = [:]
+        for pane in viewModel.panes where pane.isPinned {
+            naturalFrames[pane.id] = fullFrame
         }
-        guard !viewModel.showsTiles else {
-            let subPanes = viewModel.subtabs.compactMap { viewModel.pane(id: $0) }
-            let layout = gridLayout(count: subPanes.count)
-            guard !layout.isEmpty else { return placements }
+        let subPanes = viewModel.subtabs.compactMap { viewModel.pane(id: $0) }
+        let layout = gridLayout(count: subPanes.count)
+        if !layout.isEmpty {
             let gap: CGFloat = 4
             let rows = max(layout.map { $0.reduce(0) { $0 + $1.rowSpan } }.max() ?? 1, 1)
             let columnCount = layout.count
@@ -494,24 +495,29 @@ public struct AppView: View {
                 var row = 0
                 for cell in column where subPanes.indices.contains(cell.tabIndex) {
                     let pane = subPanes[cell.tabIndex]
-                    let frame = CGRect(
+                    naturalFrames[pane.id] = CGRect(
                         x: gap + CGFloat(columnIndex) * (columnWidth + gap),
                         y: gap + CGFloat(row) * (rowHeight + gap),
                         width: columnWidth,
                         height: rowHeight * CGFloat(cell.rowSpan) + gap * CGFloat(cell.rowSpan - 1)
                     )
-                    placements[pane.id] = PanePlacement(
-                        frame: frame,
-                        isVisible: true,
-                        isActive: pane.id == viewModel.activePaneID
-                    )
                     row += cell.rowSpan
                 }
             }
-            return placements
         }
-        if let active = viewModel.activePane, viewModel.visiblePaneIDs.contains(active.id) {
-            placements[active.id] = PanePlacement(frame: hiddenFrame, isVisible: true, isActive: true)
+        var placements: [PaneId: PanePlacement] = [:]
+        for pane in viewModel.panes {
+            placements[pane.id] = PanePlacement(
+                frame: naturalFrames[pane.id] ?? fullFrame, isVisible: false, isActive: false)
+        }
+        if viewModel.showsTiles {
+            for id in viewModel.subtabs {
+                guard let current = placements[id] else { continue }
+                placements[id] = PanePlacement(
+                    frame: current.frame, isVisible: true, isActive: id == viewModel.activePaneID)
+            }
+        } else if let active = viewModel.activePane, let current = placements[active.id] {
+            placements[active.id] = PanePlacement(frame: current.frame, isVisible: true, isActive: true)
         }
         return placements
     }
@@ -529,31 +535,35 @@ public struct AppView: View {
                 let placements = panePlacements(in: geometry.size)
                 ZStack(alignment: .topLeading) {
                     Color(nsColor: .underPageBackgroundColor)
-                    // 全ペインを同じ階層に置いたまま、表示状態と位置だけを切り替える。
-                    // ビューを別階層へ移すと WKWebView が作り直されてページが再読込されるため。
+                    // 全ペインを同じ階層に置き、WebView のモディファイアは状態によって変えない。
+                    // 表示状態・位置・ヒット判定は WebView 側で NSView に対して適用する。
+                    // 状態でモディファイアを変えると NSView が付け外しされ、ページが再描画される。
                     ForEach(viewModel.panes) { pane in
                         let placement = placements[pane.id]
                             ?? PanePlacement(frame: CGRect(origin: .zero, size: geometry.size), isVisible: false, isActive: false)
-                        WebViewPaneView(pane: pane, isActive: placement.isActive)
-                            .frame(width: placement.frame.width, height: placement.frame.height)
-                            .overlay {
-                                if placement.isVisible {
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(placement.isActive ? Color.accentColor : Color(nsColor: .separatorColor),
-                                                lineWidth: placement.isActive ? 2 : 1)
-                                }
-                            }
-                            .overlay(alignment: .topTrailing) {
-                                if placement.isActive, pane.isFindBarVisible {
-                                    FindBar(pane: pane)
-                                        .padding(.top, 8)
-                                        .padding(.trailing, 8)
-                                }
-                            }
-                            .opacity(placement.isVisible ? 1 : 0)
-                            .allowsHitTesting(placement.isVisible)
-                            .accessibilityHidden(!placement.isVisible)
-                            .position(x: placement.frame.midX, y: placement.frame.midY)
+                        WebViewPaneView(pane: pane, placement: WebViewPlacement(
+                            frame: placement.frame, isVisible: placement.isVisible, isActive: placement.isActive))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    // 枠線と検索バーは WebView とは別の階層に置く。
+                    ForEach(viewModel.panes) { pane in
+                        let placement = placements[pane.id]
+                            ?? PanePlacement(frame: CGRect(origin: .zero, size: geometry.size), isVisible: false, isActive: false)
+                        if placement.isVisible {
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(placement.isActive ? Color.accentColor : Color(nsColor: .separatorColor),
+                                        lineWidth: placement.isActive ? 2 : 1)
+                                .frame(width: placement.frame.width, height: placement.frame.height)
+                                .position(x: placement.frame.midX, y: placement.frame.midY)
+                                .allowsHitTesting(false)
+                        }
+                        if placement.isActive, pane.isFindBarVisible {
+                            FindBar(pane: pane)
+                                .padding(.top, 8)
+                                .padding(.trailing, 8)
+                                .frame(width: placement.frame.width, height: placement.frame.height, alignment: .topTrailing)
+                                .position(x: placement.frame.midX, y: placement.frame.midY)
+                        }
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
