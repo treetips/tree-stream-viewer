@@ -135,10 +135,10 @@ public enum WebViewScripts {
         return """
         { window.__tsvMediaPolicy = { paneMuted: \(mutedFlag), hoverVideo: \(hoverVideoFlag), hoverAudio: \(hoverAudioFlag) };
         const isYouTube = /(^|\\.)youtube\\.|youtu\\.be/.test(location.hostname);
-        const applyOne = (v) => { try { const p = window.__tsvMediaPolicy; if (v.closest('#movie_player')) { v.muted = p.paneMuted; if (!p.paneMuted && v.volume !== 1) v.volume = 1; } else if (!p.hoverVideo) { v.muted = true; if (!v.paused) v.pause(); } else { v.muted = p.paneMuted || !p.hoverAudio; if (!v.muted && v.volume !== 1) v.volume = 1; } } catch (e) {} };
+        const applyOne = (v) => { try { const p = window.__tsvMediaPolicy; const setMuted = (target) => { if (v.muted !== target) v.muted = target; }; if (v.closest('#movie_player')) { setMuted(p.paneMuted); if (!p.paneMuted && v.volume !== 1) v.volume = 1; } else if (!p.hoverVideo) { setMuted(true); if (!v.paused) v.pause(); } else { const target = p.paneMuted || !p.hoverAudio; setMuted(target); if (!target && v.volume !== 1) v.volume = 1; } } catch (e) {} };
         const applyAll = () => { const p = window.__tsvMediaPolicy; const videos = Array.from(document.querySelectorAll('video')); if (!isYouTube) { if (!videos.length) return; const area = (v) => v.clientWidth * v.clientHeight; const main = videos.reduce((a, b) => area(b) > area(a) ? b : a); videos.forEach((v) => { try { const targetMuted = v === main && area(v) > 0 ? p.paneMuted : true; if (v.muted !== targetMuted) v.muted = targetMuted; if (!targetMuted && v.volume !== 1) v.volume = 1; } catch (e) {} }); return; } videos.forEach(applyOne); let st = document.getElementById('__tsvHoverCss'); const hn = (document.querySelector('[nonce]') || {}).nonce || ''; if (st && hn && st.nonce !== hn) { st.remove(); st = null; } if (!p.hoverVideo && !st) { const el = document.createElement('style'); el.id = '__tsvHoverCss'; if (hn) el.nonce = hn; el.textContent = '#preview-container{display:none!important}#thumbnail video{display:none!important}'; (document.head || document.documentElement).appendChild(el); } else if (p.hoverVideo && st) { st.remove(); } };
         applyAll();
-        if (!window.__tsvMediaGuard) { window.__tsvMediaGuard = true; let mediaScheduled = { value: false }; new MutationObserver((mutations) => { if (mediaScheduled.value) return; const hasVideo = mutations.some((m) => Array.from(m.addedNodes).some((n) => n.nodeName === 'VIDEO' || (n.querySelector && n.querySelector('video')))); if (!hasVideo) return; mediaScheduled.value = true; setTimeout(() => { mediaScheduled.value = false; applyAll(); }, 50); }).observe(document.documentElement, { childList: true, subtree: true }); document.addEventListener('playing', (e) => { if (!(e.target instanceof HTMLVideoElement)) return; if (isYouTube) applyOne(e.target); else applyAll(); }, true); const blockHover = (e) => { if (!window.__tsvMediaPolicy.hoverVideo && e.target.closest && e.target.closest('#thumbnail')) e.stopPropagation(); }; document.addEventListener('mouseover', blockHover, true); document.addEventListener('mouseenter', blockHover, true); setInterval(applyAll, 2000); } }
+        if (!window.__tsvMediaGuard) { window.__tsvMediaGuard = true; let mediaScheduled = { value: false }; new MutationObserver((mutations) => { if (mediaScheduled.value) return; const hasVideo = mutations.some((m) => Array.from(m.addedNodes).some((n) => n.nodeName === 'VIDEO' || (n.querySelector && n.querySelector('video')))); if (!hasVideo) return; mediaScheduled.value = true; setTimeout(() => { mediaScheduled.value = false; applyAll(); }, 50); }).observe(document.documentElement, { childList: true, subtree: true }); const handleMediaEvent = (e) => { if (!(e.target instanceof HTMLVideoElement)) return; if (isYouTube) applyOne(e.target); else applyAll(); }; ['play', 'playing', 'volumechange'].forEach((name) => document.addEventListener(name, handleMediaEvent, true)); const blockHover = (e) => { if (!window.__tsvMediaPolicy.hoverVideo && e.target.closest && e.target.closest('#thumbnail')) e.stopPropagation(); }; document.addEventListener('mouseover', blockHover, true); document.addEventListener('mouseenter', blockHover, true); setInterval(applyAll, 2000); } }
         """
     }
     /// ユーザーCSSを適用するスクリプト。正規表現に一致する有効なエントリだけを style 要素として差し込む。
@@ -339,16 +339,6 @@ public struct WebViewPaneView: NSViewRepresentable {
             return existing
         }
         let controller = WKUserContentController()
-        let script = WKUserScript(source: WebViewScripts.uiScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
-        controller.addUserScript(script)
-        let mediaScript = WKUserScript(
-            source: WebViewScripts.mediaPolicyScript(paneMuted: pane.isMuted, hoverVideo: pane.hoverPreviewEnabled, hoverAudio: pane.hoverPreviewAudioEnabled),
-            injectionTime: .atDocumentStart, forMainFrameOnly: false)
-        controller.addUserScript(mediaScript)
-        let userCSSScript = WKUserScript(
-            source: WebViewScripts.userCSSScript(styles: pane.userCSSStyles),
-            injectionTime: .atDocumentStart, forMainFrameOnly: true)
-        controller.addUserScript(userCSSScript)
         controller.add(context.coordinator, name: "ipc")
 
         let configuration = WKWebViewConfiguration()
