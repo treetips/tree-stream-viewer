@@ -151,6 +151,7 @@ final class DomainTests: XCTestCase {
         let policy = WebViewScripts.mediaPolicyScript(paneMuted: true, hoverVideo: false, hoverAudio: false)
         XCTAssertTrue(policy.contains("window.__tsvMediaPolicy = { paneMuted: true, hoverVideo: false, hoverAudio: false }"))
         XCTAssertTrue(policy.contains("#movie_player"))
+        XCTAssertTrue(policy.contains("#shorts-player"))
         XCTAssertTrue(policy.contains("__tsvHoverCss"))
         XCTAssertTrue(policy.contains("'volumechange'"))
         XCTAssertTrue(policy.contains("'play'"))
