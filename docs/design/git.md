@@ -41,8 +41,8 @@ Git の操作に関するルールをまとめる。GitHub 上の PR・ラベル
 
 ```text
 feat: 変換結果のサマリーを画面下部に固定表示
-fix: 配布版でyt-dlpの実行に失敗する問題を修正
-refactor: パス解決をPathServiceへ集約
+fix: 配布版でツール実行に失敗する問題を修正
+refactor: パス解決をOS標準APIへ統一
 docs: リリースフローにConventional Commitsの規約を追記
 ci: Releaseワークフローにupdater用メタデータの生成を追加
 chore(deps): 依存を更新

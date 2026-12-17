@@ -1,0 +1,7 @@
+# tree-shared-rules の同期設定（sync.sh の入力）
+stack = "swiftui"
+review_lang = "Swift"
+has_betterleaks = "false"
+has_label_pr = "false"
+has_auto_assign = "false"
+has_tools = "false"
