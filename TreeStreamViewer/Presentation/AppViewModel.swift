@@ -65,6 +65,8 @@ public final class AppViewModel: ObservableObject {
     /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About）。
     @Published public var settingsSelectedTab = 0
     @Published public var warningMessage: String?
+    /// 配信予定時間順の並び替えを実行中かどうか。
+    @Published public private(set) var isSortingSubtabs = false
 
     public let updateController: UpdateController
 
@@ -511,6 +513,37 @@ public final class AppViewModel: ObservableObject {
     }
 
     // MARK: - サブタブ並び替え
+
+    /// 配信予定時間の順にサブタブを並び替える。昇順は早く始まる順、降順は遅く始まる順。
+    /// 時刻を取得できないタブは元の順序を保ったまま末尾に残し、件数を警告に表示する。
+    public func sortSubtabsByScheduledStart(ascending: Bool) async {
+        guard !isSortingSubtabs, subtabs.count >= 2 else { return }
+        isSortingSubtabs = true
+        defer { isSortingSubtabs = false }
+        let ids = subtabs
+        let targets = ids.compactMap { id in pane(id: id).map { (id: id, pane: $0) } }
+        var startTimes: [PaneId: Date] = [:]
+        await withTaskGroup(of: (PaneId, Date?).self) { group in
+            for target in targets {
+                group.addTask {
+                    (target.id, await target.pane.scheduledStartTime())
+                }
+            }
+            for await (id, date) in group {
+                if let date { startTimes[id] = date }
+            }
+        }
+        // 取得中にユーザーがタブを閉じる・追加する・並び替えた場合に備え、書き戻し時点の現在の並びを基準にする。
+        let sorted = sortedSubtabsByStartTime(subtabs, startTimes: startTimes, ascending: ascending)
+        if sorted != subtabs {
+            subtabs = sorted
+            saveSession()
+        }
+        let unknownCount = subtabs.filter { startTimes[$0] == nil }.count
+        if unknownCount > 0 {
+            warningMessage = localized("%lld件の開始時刻を取得できませんでした。取得できたタブのみを並び替えています。", unknownCount)
+        }
+    }
 
     @discardableResult
     public func moveSubtab(dragged: PaneId, target: PaneId, after: Bool) -> Bool {

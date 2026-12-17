@@ -194,6 +194,29 @@ public final class TabPane: ObservableObject, Identifiable {
         }
     }
 
+    /// YouTube配信の開始時刻（配信予定または配信中の開始時刻）をページ内データから取得する。
+    /// 取得できないページや別動画の応答しか得られない場合は nil。
+    public func scheduledStartTime() async -> Date? {
+        guard let webView else { return nil }
+        // SPA遷移では currentURL が更新されないため、WebViewの現在URLを優先する。
+        let expectedVideoID = youtubeVideoID(from: webView.url?.absoluteString ?? currentURL)
+        let extracted: (videoID: String?, locationVideoID: String?, startTimestamp: String?, epoch: Double?) = await withCheckedContinuation { (continuation: CheckedContinuation<(videoID: String?, locationVideoID: String?, startTimestamp: String?, epoch: Double?), Never>) in
+            webView.evaluateJavaScript(WebViewScripts.scheduledStartScript) { value, _ in
+                let dict = value as? [String: Any]
+                continuation.resume(returning: (
+                    videoID: dict?["videoId"] as? String,
+                    locationVideoID: dict?["locationVideoId"] as? String,
+                    startTimestamp: dict?["startTimestamp"] as? String,
+                    epoch: (dict?["scheduledStartEpoch"] as? NSNumber)?.doubleValue))
+            }
+        }
+        return youTubeStartDate(
+            videoID: extracted.videoID,
+            expectedVideoID: extracted.locationVideoID ?? expectedVideoID,
+            startTimestamp: extracted.startTimestamp,
+            scheduledStartEpoch: extracted.epoch)
+    }
+
     public func goBack() { _ = webView?.goBack() }
     public func goForward() { _ = webView?.goForward() }
     public func reload() { _ = webView?.reload() }

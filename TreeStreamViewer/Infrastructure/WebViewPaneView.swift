@@ -124,6 +124,47 @@ public enum WebViewScripts {
     })()
     """
 
+    /// YouTube配信の開始時刻を、現在の動画のプレーヤー応答から取得する。
+    /// おすすめ欄など別動画の時刻を拾わないよう `ytInitialPlayerResponse` の範囲だけを見る。
+    /// 第1候補は `liveBroadcastDetails.startTimestamp`（ISO 8601）、第2候補は待機画面の `scheduledStartTime`（epoch秒）。
+    public static let scheduledStartScript = """
+    (() => {
+      const empty = { videoId: null, locationVideoId: null, startTimestamp: null, scheduledStartEpoch: null, isLiveNow: false, isUpcoming: false };
+      let locationVideoId = null;
+      try {
+        const u = new URL(location.href);
+        if (u.hostname === 'youtu.be') locationVideoId = u.pathname.split('/').filter(Boolean)[0] || null;
+        else if (u.pathname === '/watch') locationVideoId = u.searchParams.get('v');
+        else if (u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/live/')) locationVideoId = u.pathname.split('/').filter(Boolean)[1] || null;
+      } catch (e) {}
+      let pr = window.ytInitialPlayerResponse || null;
+      // SPA遷移直後は初期応答が残るため、現在の動画と一致するプレーヤーの応答があればそちらを使う。
+      try {
+        const player = document.getElementById('movie_player');
+        const live = player && player.getPlayerResponse ? player.getPlayerResponse() : null;
+        if (live && live.videoDetails && live.videoDetails.videoId && live.videoDetails.videoId === locationVideoId) pr = live;
+      } catch (e) {}
+      if (!pr) { empty.locationVideoId = locationVideoId; return empty; }
+      const mf = pr.microformat && pr.microformat.playerMicroformatRenderer ? pr.microformat.playerMicroformatRenderer : {};
+      const lbd = mf.liveBroadcastDetails || {};
+      let epoch = null;
+      try {
+        const renderer = pr.playabilityStatus && pr.playabilityStatus.liveStreamability && pr.playabilityStatus.liveStreamability.liveStreamabilityRenderer;
+        const slate = renderer && renderer.offlineSlate && renderer.offlineSlate.liveStreamOfflineSlateRenderer;
+        const raw = slate ? slate.scheduledStartTime : null;
+        if (raw != null && raw !== '') { const n = Number(raw); if (isFinite(n) && n > 0) epoch = n; }
+      } catch (e) {}
+      return {
+        videoId: pr.videoDetails && pr.videoDetails.videoId ? pr.videoDetails.videoId : null,
+        locationVideoId: locationVideoId,
+        startTimestamp: lbd.startTimestamp || null,
+        scheduledStartEpoch: epoch,
+        isLiveNow: lbd.isLiveNow === true,
+        isUpcoming: pr.videoDetails ? pr.videoDetails.isUpcoming === true : false
+      };
+    })()
+    """
+
     /// ページ内の video 要素へミュート状態とホバープレビュー方針を適用するスクリプト。
     /// YouTubeのメインプレーヤー（`#movie_player` 内）とショートのプレーヤー（`#shorts-player` 内）はペインのミュート中だけ強制ミュートし、解除時は元のミュート状態へ戻す。
     /// 強制ミュート中にページ側がミュートを解除した場合は、解除後の状態を新しい元の状態として記録する。
