@@ -14,7 +14,7 @@ public struct AddTabDialog: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("URLからタブを一括追加").font(.headline)
-            Text("URLを1行につき1つずつ入力してください")
+            Text("URLを1行につき1つずつ入力してください（Cmd+Enterでも追加できます）")
                 .font(.callout)
             TextEditor(text: $text)
                 .font(.body.monospaced())
@@ -39,7 +39,7 @@ public struct AddTabDialog: View {
                     }
                     dismiss()
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.return, modifiers: .command)
             }
         }
         .padding(20)

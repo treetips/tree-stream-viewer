@@ -191,12 +191,12 @@
         }
       }
     },
-    "URLを1行につき1つずつ入力してください": {
+    "URLを1行につき1つずつ入力してください（Cmd+Enterでも追加できます）": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter one URL per line"
+            "value": "Enter one URL per line (or press Cmd+Enter to add)"
           }
         }
       }
