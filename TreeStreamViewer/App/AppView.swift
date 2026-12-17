@@ -17,6 +17,28 @@ private struct DraggedSubtabPreview: View {
     }
 }
 
+/// ツールバー上のボタンを、背景色と主文字色が対になる通常のピルボタンとして描く。
+/// システムのボーダー付きスタイルはダークモードで濃い背景に青文字となり視認性が下がるため、背景・文字色・枠を明示する。
+private struct ToolbarPillModifier: ViewModifier {
+    let borderColor: Color
+    func body(content: Content) -> some View {
+        content
+            .background(Capsule().fill(Color(nsColor: .controlColor)))
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(borderColor, lineWidth: 1)
+                    .allowsHitTesting(false)
+            )
+    }
+}
+
+private extension View {
+    func toolbarPill(borderColor: Color) -> some View {
+        modifier(ToolbarPillModifier(borderColor: borderColor))
+    }
+}
+
 /// ドロップ位置の指標情報。
 private struct SubtabDropTarget: Equatable {
     let paneID: PaneId
@@ -28,6 +50,7 @@ public struct AppView: View {
     @State private var addressText: String = ""
     @FocusState private var addressFocused: Bool
     @State private var subtabDropTarget: SubtabDropTarget?
+    @State private var showingSortMenu = false
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
@@ -99,7 +122,8 @@ public struct AppView: View {
             HStack(spacing: 4) {
                 pinnedChips
                 groupChip
-                addTabButton(highlighted: viewModel.panes.isEmpty, compact: true, id: "add-tab")
+                addTabButton(compact: true, id: "add-tab")
+                sortDropdown
                 commonToolbar
                 WindowDragRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: 24)
@@ -238,16 +262,71 @@ public struct AppView: View {
         }
     }
 
-    private func addTabButton(highlighted: Bool, compact: Bool, id: String) -> some View {
-        FlowingLightButton(highlighted: highlighted) {
-            Button("URLからタブを一括追加") {
-                viewModel.showingAddTabDialog = true
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(compact ? .small : .large)
-            .tint(highlighted ? .flowingBlue.opacity(0.6) : .accentColor)
+    private func addTabButton(compact: Bool, id: String) -> some View {
+        Button("URLからタブを一括追加") {
+            viewModel.showingAddTabDialog = true
         }
+        .buttonStyle(.borderless)
+        .font(compact ? .body : .title3)
+        .foregroundStyle(Color.primary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, compact ? 3 : 6)
+        .toolbarPill(borderColor: Color.accentColor)
         .id(id)
+    }
+
+    /// サブタブを配信予定時間順に並び替えるプルダウン。一括追加ボタンの右に置く。
+    /// 一括追加ボタンと同じピル調で描き、枠だけを青にして境界を見分けられるようにする。
+    private var sortDropdown: some View {
+        let isDisabled = viewModel.subtabs.count < 2 || viewModel.isSortingSubtabs
+        return Button {
+            showingSortMenu = true
+        } label: {
+            HStack(spacing: 4) {
+                if viewModel.isSortingSubtabs {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                Text(viewModel.localized("並び替え"))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9))
+            }
+            .font(.body)
+            .foregroundStyle(isDisabled ? Color.primary.opacity(0.35) : Color.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+        }
+        .buttonStyle(.borderless)
+        .toolbarPill(borderColor: isDisabled ? Color.accentColor.opacity(0.35) : Color.accentColor)
+        .disabled(isDisabled)
+        .help("サブタブを配信予定時間順に並び替える")
+        .popover(isPresented: $showingSortMenu, arrowEdge: .bottom) {
+            // ポップオーバー内は親のロケールが伝わらない場合があるため、明示的に設定する。
+            // 幅は固定せず、言語ごとに内容の長さへ追従させる。
+            VStack(alignment: .leading, spacing: 2) {
+                sortMenuItem("配信予定時間の昇順で並び替え", ascending: true)
+                sortMenuItem("配信予定時間の降順で並び替え", ascending: false)
+            }
+            .padding(8)
+            .environment(\.locale, viewModel.locale)
+        }
+    }
+
+    private func sortMenuItem(_ title: String, ascending: Bool) -> some View {
+        Button {
+            showingSortMenu = false
+            Task { await viewModel.sortSubtabsByScheduledStart(ascending: ascending) }
+        } label: {
+            // 言語設定に合わせて明示的に解決する。幅は固定せず言語ごとの長さに追従させる。
+            Text(viewModel.localized(title))
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
     }
 
     private var commonToolbar: some View {
@@ -548,7 +627,7 @@ public struct AppView: View {
         if viewModel.panes.isEmpty {
             ZStack {
                 Color(nsColor: .underPageBackgroundColor)
-                addTabButton(highlighted: true, compact: false, id: "add-tab-empty")
+                addTabButton(compact: false, id: "add-tab-empty")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

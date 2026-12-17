@@ -39,6 +39,52 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(order, [PaneId(1), PaneId(2), PaneId(3)])
     }
 
+    func testSortedSubtabsByStartTime() {
+        let order = [PaneId(1), PaneId(2), PaneId(3), PaneId(4), PaneId(5)]
+        let times: [PaneId: Date] = [
+            PaneId(1): Date(timeIntervalSince1970: 300),
+            PaneId(2): Date(timeIntervalSince1970: 100),
+            PaneId(3): Date(timeIntervalSince1970: 200),
+            PaneId(5): Date(timeIntervalSince1970: 200),
+        ]
+        // 昇順は早く始まる順。PaneId(4) は時刻不明で末尾、同刻の 3 と 5 は元の順序を保つ。
+        XCTAssertEqual(sortedSubtabsByStartTime(order, startTimes: times, ascending: true),
+                       [PaneId(2), PaneId(3), PaneId(5), PaneId(1), PaneId(4)])
+        // 降順は遅く始まる順（左上に遅い枠）。
+        XCTAssertEqual(sortedSubtabsByStartTime(order, startTimes: times, ascending: false),
+                       [PaneId(1), PaneId(3), PaneId(5), PaneId(2), PaneId(4)])
+        XCTAssertEqual(sortedSubtabsByStartTime([], startTimes: times, ascending: true), [])
+        XCTAssertEqual(sortedSubtabsByStartTime(order, startTimes: [:], ascending: true), order)
+    }
+
+    func testYouTubeVideoID() {
+        XCTAssertEqual(youtubeVideoID(from: "https://www.youtube.com/watch?v=abcDEF12345&t=10s"), "abcDEF12345")
+        XCTAssertEqual(youtubeVideoID(from: "https://youtu.be/abcDEF12345"), "abcDEF12345")
+        XCTAssertEqual(youtubeVideoID(from: "https://www.youtube.com/shorts/abcDEF12345"), "abcDEF12345")
+        XCTAssertNil(youtubeVideoID(from: "https://example.com/watch?v=abcDEF12345"))
+        XCTAssertNil(youtubeVideoID(from: "https://www.youtube.com/watch?v="))
+        XCTAssertNil(youtubeVideoID(from: "https://www.youtube.com/feed/subscriptions"))
+        XCTAssertNil(youtubeVideoID(from: "not a url"))
+    }
+
+    func testYouTubeStartDate() {
+        let expected = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(youTubeStartDate(videoID: "abc", expectedVideoID: "abc",
+                                        startTimestamp: "2023-11-14T22:13:20Z", scheduledStartEpoch: nil), expected)
+        XCTAssertEqual(youTubeStartDate(videoID: "abc", expectedVideoID: "abc",
+                                        startTimestamp: "2023-11-14T22:13:20.000Z", scheduledStartEpoch: nil), expected)
+        // ISO 8601 が無ければ epoch 秒へフォールバックする。
+        XCTAssertEqual(youTubeStartDate(videoID: "abc", expectedVideoID: "abc",
+                                        startTimestamp: nil, scheduledStartEpoch: 1_700_000_000), expected)
+        // 期待する動画と一致しない応答は採用しない。
+        XCTAssertNil(youTubeStartDate(videoID: "xyz", expectedVideoID: "abc",
+                                      startTimestamp: "2023-11-14T22:13:20Z", scheduledStartEpoch: 1_700_000_000))
+        XCTAssertNil(youTubeStartDate(videoID: "abc", expectedVideoID: "abc",
+                                      startTimestamp: "not-a-date", scheduledStartEpoch: nil))
+        XCTAssertNil(youTubeStartDate(videoID: "abc", expectedVideoID: "abc",
+                                      startTimestamp: nil, scheduledStartEpoch: 0))
+    }
+
     func testGridRowCountAndColumns() {
         XCTAssertEqual(gridRowCount(count: 1, columns: 4), 1)
         XCTAssertEqual(gridRowCount(count: 4, columns: 4), 1)
@@ -164,6 +210,12 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(userCSS.contains("data-tsv-usercss"))
         XCTAssertTrue(userCSS.contains("body{color:red}"))
         XCTAssertTrue(userCSS.contains("new RegExp(s.regex)"))
+        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("ytInitialPlayerResponse"))
+        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("liveBroadcastDetails"))
+        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("startTimestamp"))
+        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("scheduledStartTime"))
+        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("getPlayerResponse"))
+        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("locationVideoId"))
     }
 
     func testMenuLocalization() {
@@ -199,6 +251,10 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(localizedString("設定", locale: en), "Settings")
         XCTAssertEqual(localizedString("ダウンロード %lld%%", locale: en, args: 42), "Downloading 42%")
         XCTAssertEqual(localizedString("設定", locale: Locale(identifier: "ja_JP")), "設定")
+        XCTAssertEqual(localizedString("並び替え", locale: en), "Sort")
+        XCTAssertEqual(localizedString("配信予定時間の昇順で並び替え", locale: en), "Sort by Scheduled Start Time (Ascending)")
+        XCTAssertEqual(localizedString("配信予定時間の降順で並び替え", locale: en), "Sort by Scheduled Start Time (Descending)")
+        XCTAssertEqual(localizedString("配信予定時間の昇順で並び替え", locale: Locale(identifier: "ja_JP")), "配信予定時間の昇順で並び替え")
     }
 
     func testMenuLocalizationEnglish() {

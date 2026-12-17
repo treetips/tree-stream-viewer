@@ -1260,6 +1260,56 @@
           }
         }
       }
+    },
+    "並び替え": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort"
+          }
+        }
+      }
+    },
+    "配信予定時間の昇順で並び替え": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort by Scheduled Start Time (Ascending)"
+          }
+        }
+      }
+    },
+    "配信予定時間の降順で並び替え": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort by Scheduled Start Time (Descending)"
+          }
+        }
+      }
+    },
+    "サブタブを配信予定時間順に並び替える": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort Subtabs by Scheduled Start Time"
+          }
+        }
+      }
+    },
+    "%lld件の開始時刻を取得できませんでした。取得できたタブのみを並び替えています。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not get the scheduled start time for %lld tab(s). Only tabs with a known time were sorted."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

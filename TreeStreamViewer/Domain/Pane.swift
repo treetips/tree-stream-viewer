@@ -46,6 +46,62 @@ public func tabPositionTarget(position: Int, pinnedCount: Int, subtabCount: Int)
     return nil
 }
 
+/// YouTubeのURLから動画IDを求める。watch・youtu.be・shorts の形式に対応する。
+public func youtubeVideoID(from urlString: String) -> String? {
+    guard let url = URL(string: urlString), let host = url.host?.lowercased() else { return nil }
+    if host == "youtu.be" {
+        let id = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return id.isEmpty ? nil : id
+    }
+    guard host == "youtube.com" || host.hasSuffix(".youtube.com") else { return nil }
+    if url.path == "/watch" {
+        let values = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "v" }.compactMap { $0.value }.filter { !$0.isEmpty }
+        return values?.first
+    }
+    if url.path.hasPrefix("/shorts/") || url.path.hasPrefix("/live/") {
+        let id = url.path.split(separator: "/").dropFirst().first.map(String.init)
+        return id
+    }
+    return nil
+}
+
+/// ISO 8601文字列（小数秒なし・あり両対応）を日付へ変換する。
+public func parseISO8601Date(_ value: String) -> Date? {
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = fractional.date(from: value) { return date }
+    let plain = ISO8601DateFormatter()
+    plain.formatOptions = [.withInternetDateTime]
+    return plain.date(from: value)
+}
+
+/// ページ内データから取得した開始時刻を、期待する動画と一致する場合のみ採用する。
+/// SPA遷移直後など別動画の応答を拾わないための照合。時刻はISO 8601文字列を優先し、
+/// なければepoch秒（定期配信の待機画面が持つ値）を使う。
+public func youTubeStartDate(videoID: String?, expectedVideoID: String?, startTimestamp: String?, scheduledStartEpoch: TimeInterval?) -> Date? {
+    if let expectedVideoID, !expectedVideoID.isEmpty, videoID != expectedVideoID { return nil }
+    if let startTimestamp, let date = parseISO8601Date(startTimestamp) { return date }
+    if let scheduledStartEpoch, scheduledStartEpoch > 0 {
+        return Date(timeIntervalSince1970: scheduledStartEpoch)
+    }
+    return nil
+}
+
+/// サブタブを配信予定時間の順に並び替えた結果を返す。昇順は早く始まる順、降順は遅く始まる順。
+/// 時刻が不明なタブは元の順序を保ったまま末尾に残し、同刻のタブも元の順序を保つ（安定ソート）。
+public func sortedSubtabsByStartTime(_ subtabs: [PaneId], startTimes: [PaneId: Date], ascending: Bool) -> [PaneId] {
+    let decorated = Array(subtabs.enumerated())
+    let known = decorated.filter { startTimes[$0.element] != nil }
+    let unknown = decorated.filter { startTimes[$0.element] == nil }
+    let sortedKnown = known.sorted { lhs, rhs in
+        let left = startTimes[lhs.element]!
+        let right = startTimes[rhs.element]!
+        if left != right { return ascending ? left < right : left > right }
+        return lhs.offset < rhs.offset
+    }
+    return (sortedKnown + unknown).map { $0.element }
+}
+
 /// サブタブの並び順を移動して並び替える。変更したら true。
 public func reorderSubtabs(_ subtabs: inout [PaneId], dragged: PaneId, target: PaneId, after: Bool) -> Bool {
     if dragged == target { return false }
