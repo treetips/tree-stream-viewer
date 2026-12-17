@@ -104,6 +104,7 @@ public struct AppView: View {
                 WindowDragRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: 24)
                 updatePill
+                toolbarColumnSlider
                 iconButton(systemImage: "gearshape", help: "設定") { viewModel.openSettings(tab: 0) }
                 iconButton(systemImage: "info.circle", help: "About") { viewModel.openSettings(tab: 2) }
             }
@@ -282,6 +283,26 @@ public struct AppView: View {
                 viewModel.closeActivePane()
             }
         }
+    }
+
+    /// ツールバー右端の設定アイコンの左に置くタブの列数スライダー。
+    private var toolbarColumnSlider: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "square.grid.3x3")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Slider(value: Binding(
+                get: { Double(viewModel.subtabColumns) },
+                set: { viewModel.subtabColumns = Int($0.rounded()) }
+            ), in: Double(subtabColumnRange.lowerBound)...Double(subtabColumnRange.upperBound), step: 1)
+            .frame(width: 140)
+            .controlSize(.small)
+            Text("\(viewModel.subtabColumns)列")
+                .font(.caption.monospacedDigit())
+                .frame(width: 32, alignment: .trailing)
+                .foregroundStyle(.secondary)
+        }
+        .help("タブの列数")
     }
 
     private func iconButton(systemImage: String, help: String, disabled: Bool = false,
