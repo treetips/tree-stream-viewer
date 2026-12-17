@@ -1,26 +1,18 @@
 name: CI
 
+# Swift関連の変更を伴うときだけ macOS で `Build & Test` を実行する。
+# Why not ワークフローの paths で絞らないか: paths で絞ると非該当の PR で
+# チェックが報告されず、必須ステータスチェック待ちが解消されないまま
+# マージできなくなる。job の if で止めた場合の Skipped は必須チェック
+# （success / skipped / neutral）を満たすため、macOS ランナーを
+# 使わずに滞留を防げる。変更が無い PR で macOS のビルド・テストを
+# 走らせてもランナーの容量制約でキュー待ちのままキャンセルされる
+# だけで無駄なため。
 on:
   push:
     branches:
       - main
-    paths:
-      - 'TreeStreamViewer/**'
-      - 'TreeStreamViewerTests/**'
-      - 'TreeStreamViewer.xcodeproj/**'
-      - '.xcode-version'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/release.yml'
   pull_request:
-    branches:
-      - main
-    paths:
-      - 'TreeStreamViewer/**'
-      - 'TreeStreamViewerTests/**'
-      - 'TreeStreamViewer.xcodeproj/**'
-      - '.xcode-version'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/release.yml'
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -29,12 +21,41 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  MACOSX_DEPLOYMENT_TARGET: '14.0'
-
 jobs:
+  # 変更されたパスから `Build & Test` の要否を判定する。ubuntu のみで数秒で終わる。
+  changes:
+    name: Detect Swift changes
+    runs-on: ubuntu-latest
+    outputs:
+      swift: ${{ steps.detect.outputs.swift }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # アプリソース・テスト・プロジェクト・バンドルリソース・Xcodeバージョン・
+      # CIワークフロー自体の変更を Swift 関連とみなす。
+      - name: Detect Swift related changes
+        id: detect
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}"
+          else
+            RANGE="${{ github.event.before }}..${{ github.sha }}"
+          fi
+          echo "diff range: $RANGE"
+          if git diff --name-only "$RANGE" | grep -Eq '^(TreeStreamViewer/|TreeStreamViewerTests/|assets/|TreeStreamViewer.xcodeproj/|\.xcode-version$|\.github/workflows/ci\.yml$)'; then
+            echo "swift=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "swift=false" >> "$GITHUB_OUTPUT"
+          fi
+
   verify:
-    name: Lint, Test & Build
+    name: Build & Test
+    needs: changes
+    # Swift関連の変更が無い場合は実行せず Skipped を報告し、必須チェックを満たす。
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
 
@@ -42,13 +63,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      # `.xcode-version` に固定したXcodeを選択する（Releaseと同一）。
+      # `.xcode-version` に固定したXcodeを選択する。
+      # Runnerに該当バージョンが無い場合（例: ローカルが先行して新しい場合）は、
+      # 最新のインストール済みXcodeにフォールバックする。
       - name: Select Xcode version
         run: |
           VERSION="$(cat .xcode-version)"
           echo "Required Xcode version: $VERSION"
           ls -d /Applications/Xcode*.app
-          sudo xcode-select -s "/Applications/Xcode_${VERSION}.app/Contents/Developer"
+          PINNED="/Applications/Xcode_${VERSION}.app"
+          if [[ -d "$PINNED" ]]; then
+            echo "Using pinned Xcode: $PINNED"
+            sudo xcode-select -s "$PINNED/Contents/Developer"
+          else
+            echo "::warning::Xcode ${VERSION} is not installed; falling back to the newest available Xcode."
+            LATEST="$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n1 || true)"
+            if [[ -z "$LATEST" ]]; then
+              LATEST="/Applications/Xcode.app"
+            fi
+            echo "Using fallback Xcode: $LATEST"
+            sudo xcode-select -s "$LATEST/Contents/Developer"
+          fi
 
       - name: Show Xcode version
         run: |
@@ -59,7 +94,6 @@ jobs:
       # 明示することで、ランナー間で絶対パスがずれず、前回のキャッシュを
       # 復元して差分だけを再ビルドできる。キーはソースとプロジェクト設定の
       # ハッシュとし、restore-keysで前回のキャッシュへフォールバックする。
-      # Releaseワークフローと同一のキー・パスにし、相互にキャッシュを共有する。
       - name: Cache DerivedData
         uses: actions/cache@v6
         with:
@@ -70,4 +104,11 @@ jobs:
 
       # `test` はビルドも兼ねるため、ビルド用ステップは分けない。
       - name: Test
-        run: xcodebuild -project TreeStreamViewer.xcodeproj -scheme TreeStreamViewer -configuration Debug -derivedDataPath "$GITHUB_WORKSPACE/build/DerivedData" test CODE_SIGNING_ALLOWED=NO
+        run: >
+          xcodebuild
+          -project TreeStreamViewer.xcodeproj
+          -scheme TreeStreamViewer
+          -configuration Debug
+          -derivedDataPath "$GITHUB_WORKSPACE/build/DerivedData"
+          test
+          CODE_SIGNING_ALLOWED=NO
