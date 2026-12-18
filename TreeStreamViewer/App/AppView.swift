@@ -17,14 +17,15 @@ private struct DraggedSubtabPreview: View {
     }
 }
 
-/// ツールバー上のボタンを、背景色と主文字色が対になる通常のピルボタンとして描く。
+/// ツールバー上のボタンをピルボタンとして描く。
 /// システムのボーダー付きスタイルはダークモードで濃い背景に青文字となり視認性が下がるため、背景・文字色・枠を明示する。
+/// 背景は Liquid Glass（macOS 26〜）とし、旧OSでは Material に落とす。無効時はインタラクティブな光沢を付けない。
 private struct ToolbarPillModifier: ViewModifier {
     let borderColor: Color
+    var isInteractive: Bool = true
     func body(content: Content) -> some View {
         content
-            .background(Capsule().fill(Color(nsColor: .controlColor)))
-            .clipShape(Capsule())
+            .liquidGlassBackground(in: Capsule(), interactive: isInteractive)
             .overlay(
                 Capsule()
                     .strokeBorder(borderColor, lineWidth: 1)
@@ -34,8 +35,8 @@ private struct ToolbarPillModifier: ViewModifier {
 }
 
 private extension View {
-    func toolbarPill(borderColor: Color) -> some View {
-        modifier(ToolbarPillModifier(borderColor: borderColor))
+    func toolbarPill(borderColor: Color, isInteractive: Bool = true) -> some View {
+        modifier(ToolbarPillModifier(borderColor: borderColor, isInteractive: isInteractive))
     }
 }
 
@@ -298,7 +299,8 @@ public struct AppView: View {
             .padding(.vertical, 3)
         }
         .buttonStyle(.borderless)
-        .toolbarPill(borderColor: isDisabled ? Color.accentColor.opacity(0.35) : Color.accentColor)
+        .toolbarPill(borderColor: isDisabled ? Color.accentColor.opacity(0.35) : Color.accentColor,
+                     isInteractive: !isDisabled)
         .disabled(isDisabled)
         .help("サブタブを配信予定時間順に並び替える")
         .popover(isPresented: $showingSortMenu, arrowEdge: .bottom) {
@@ -728,7 +730,8 @@ private struct FindBar: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        // WebView上に浮くオーバーレイのため Liquid Glass を適用する（旧OSでは Material）。
+        .liquidGlassBackground(in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor), lineWidth: 1))
         .onAppear {
             fieldFocused = true
