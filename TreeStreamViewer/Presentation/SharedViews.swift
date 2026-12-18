@@ -2,6 +2,24 @@
 
 import SwiftUI
 
+extension View {
+    /// 浮動するツールバー／オーバーレイ要素向けの Liquid Glass 背景。macOS 26 未満では Material に落とす。
+    /// コンテンツ面や大きな背景面には使わない（ガラスは浮動するコントロール向けのため）。
+    @ViewBuilder
+    func liquidGlassBackground<S: Shape>(
+        in shape: S,
+        tint: Color? = nil,
+        interactive: Bool = false,
+        fallback: Material = .regularMaterial
+    ) -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
+        } else {
+            background(fallback, in: shape)
+        }
+    }
+}
+
 /// favicon を表示する。取得できない場合は汎用アイコンへ重ねて代替する。
 public struct FaviconView: View {
     public var faviconURL: String?
