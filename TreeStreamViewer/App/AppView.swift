@@ -1,5 +1,6 @@
 // アプリのルートビュー。タブバーとアクティブタブ表示を組み立てる。
 
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -50,6 +51,8 @@ public struct AppView: View {
     @ObservedObject public var viewModel: AppViewModel
     @State private var addressText: String = ""
     @FocusState private var addressFocused: Bool
+    /// ⌘Lでフォーカスした際に、フォーカス付与後にアドレスを全選択するための保留フラグ。
+    @State private var pendingAddressSelectAll = false
     @State private var subtabDropTarget: SubtabDropTarget?
     @State private var showingSortMenu = false
 
@@ -76,6 +79,14 @@ public struct AppView: View {
         }
         .onChange(of: viewModel.activePane?.currentURL) {
             if !addressFocused { syncAddress(from: viewModel.activePane) }
+        }
+        .onChange(of: viewModel.addressFocusToken) {
+            focusAddressBarFromShortcut()
+        }
+        .onChange(of: addressFocused) {
+            guard addressFocused, pendingAddressSelectAll else { return }
+            pendingAddressSelectAll = false
+            selectAllAddressText()
         }
         .sheet(item: Binding<UpdateAlert?>(
             get: { viewModel.updateController.alert },
@@ -113,6 +124,28 @@ public struct AppView: View {
     private func syncAddress(from pane: TabPane?) {
         if addressText != pane?.currentURL {
             addressText = pane?.currentURL ?? ""
+        }
+    }
+
+    /// ⌘Lによるアドレスバーのフォーカス要求。シート表示中は背後のフィールドへ移さない。
+    private func focusAddressBarFromShortcut() {
+        guard !viewModel.showingAddTabDialog, !viewModel.showingSettingsDialog,
+              viewModel.updateController.alert == nil,
+              viewModel.warningMessage == nil else { return }
+        if addressFocused {
+            selectAllAddressText()
+        } else {
+            pendingAddressSelectAll = true
+            addressFocused = true
+        }
+    }
+
+    /// フィールドエディタの全テキストを選択する。フォーカス付与の反映を待ってから行う。
+    private func selectAllAddressText() {
+        DispatchQueue.main.async {
+            guard addressFocused,
+                  let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+            editor.selectAll(nil)
         }
     }
 

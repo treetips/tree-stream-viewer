@@ -65,6 +65,8 @@ public final class AppViewModel: ObservableObject {
     /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About）。
     @Published public var settingsSelectedTab = 0
     @Published public var warningMessage: String?
+    /// ⌘Lでアドレスバーへフォーカスを移して全選択するよう View へ要求するためのトークン。
+    @Published public private(set) var addressFocusToken: Int = 0
     /// 配信予定時間順の並び替えを実行中かどうか。
     @Published public private(set) var isSortingSubtabs = false
 
@@ -437,6 +439,12 @@ public final class AppViewModel: ObservableObject {
         activePaneID = id
         if changed { saveSession() }
         if focus { pane(id: id)?.focusSurface() }
+    }
+
+    /// アドレスバーへフォーカスを移して全選択するよう View へ要求する。
+    public func focusAddressBar() {
+        guard activePane != nil else { return }
+        addressFocusToken &+= 1
     }
 
     public func submitAddress(_ raw: String) {

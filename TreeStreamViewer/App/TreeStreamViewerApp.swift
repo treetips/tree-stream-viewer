@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             focusNextTab: { [weak vm] in vm?.focusNextTab() },
             selectTabPosition: { [weak vm] position in vm?.selectTabPosition(position) },
             findInPage: { [weak vm] in vm?.activePane?.openFindBar() },
+            focusAddressBar: { [weak vm] in vm?.focusAddressBar() },
             findNextInPage: { [weak vm] backwards in vm?.activePane?.findNext(backwards: backwards) },
             hasVisibleFindBar: { [weak vm] in
                 guard let pane = vm?.activePane, pane.isFindBarVisible else { return false }
