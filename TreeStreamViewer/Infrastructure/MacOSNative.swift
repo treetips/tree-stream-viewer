@@ -51,6 +51,7 @@ public final class ShortcutMonitor {
         public var focusNextTab: () -> Void
         public var selectTabPosition: (Int) -> Void
         public var findInPage: () -> Void
+        public var focusAddressBar: () -> Void
         public var findNextInPage: (Bool) -> Void
         public var hasVisibleFindBar: () -> Bool
         public var closeFindInPage: () -> Void
@@ -59,6 +60,7 @@ public final class ShortcutMonitor {
                     focusPreviousTab: @escaping () -> Void, focusNextTab: @escaping () -> Void,
                     selectTabPosition: @escaping (Int) -> Void,
                     findInPage: @escaping () -> Void = {},
+                    focusAddressBar: @escaping () -> Void = {},
                     findNextInPage: @escaping (Bool) -> Void = { _ in },
                     hasVisibleFindBar: @escaping () -> Bool = { false },
                     closeFindInPage: @escaping () -> Void = {}) {
@@ -69,6 +71,7 @@ public final class ShortcutMonitor {
             self.focusNextTab = focusNextTab
             self.selectTabPosition = selectTabPosition
             self.findInPage = findInPage
+            self.focusAddressBar = focusAddressBar
             self.findNextInPage = findNextInPage
             self.hasVisibleFindBar = hasVisibleFindBar
             self.closeFindInPage = closeFindInPage
@@ -112,6 +115,7 @@ public final class ShortcutMonitor {
         }
         switch chars {
         case "f" where !alt && !shift: actions.findInPage()
+        case "l" where !alt && !shift, "L" where !alt && !shift: actions.focusAddressBar()
         case "g" where !alt, "G" where !alt: actions.findNextInPage(shift)
         case "t" where !alt && !shift: actions.addTab()
         case "r" where !alt && !shift: actions.reloadActiveTab()
