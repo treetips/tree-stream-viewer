@@ -1,0 +1,101 @@
+name: Security
+
+# セキュリティ診断。ソーススキャンのみで、Xcode ビルドには依存しない。
+# そのため既存の macOS CI（ci.yml / release.yml、.xcode-version 固定）とは
+# 干渉せず、全ジョブ ubuntu ランナーで実行する。
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    # 週次（月曜 03:00 UTC）。脆弱性 DB や検出ルールの更新を拾う。
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # ルールはリポジトリルートの .gitleaks.toml（extend useDefault）を使う。
+      # GITLEAKS_LICENSE は Organization アカウントの場合のみ必要で、
+      # 個人アカウントでは不要（本リポジトリのオーナーは個人アカウント）。
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # ファイルシステムスキャン。外部依存（SwiftPM 等）が無い現状でも
+      # secret / config 検出が効く。失敗条件は CRITICAL / HIGH のみとし、
+      # 修正提供のない脆弱性（ignore-unfixed）は失敗に数えない。
+      # バージョンは immutable release の v0.36.0 に固定する（過去のタグ改ざん対策）。
+      - name: Run Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
+          format: 'table'
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: semgrep/semgrep
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # 公式コンテナで semgrep scan を実行する。p/default に加え
+      # Swift 向けの p/swift を適用し、検出結果がある場合は --error で失敗させる。
+      - name: Run Semgrep
+        run: semgrep scan --config p/default --config p/swift --metrics=off --error .
+
+  # mobsfscan は iOS 向けルール（Swift / Objective-C / Info.plist 等）のため、
+  # macOS アプリでは誤検出が多くなりうる。まず可視化のみを目的に非ブロッキングとする。
+  mobsfscan:
+    name: Mobsfscan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # mobsfscan は Python 3.10–3.14 を要求する。
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Mobsfscan
+        run: python -m pip install 'mobsfscan==1.2.0'
+
+      - name: Run Mobsfscan
+        run: mobsfscan . --type ios
