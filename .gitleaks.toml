@@ -1,0 +1,6 @@
+# Gitleaks設定。デフォルトルールをそのまま使う（カスタムルールは無し）。
+# 誤検出のallowlist等が必要になった時点で追加する。
+title = "TreeStreamViewer gitleaks config"
+
+[extend]
+useDefault = true
