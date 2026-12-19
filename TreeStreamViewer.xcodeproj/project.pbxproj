@@ -24,6 +24,7 @@
 		000000000000000000000022 /* MacOSNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000021 /* MacOSNative.swift */; };
 		000000000000000000000024 /* WebViewPaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023 /* WebViewPaneView.swift */; };
 		000000000000000000000026 /* DomainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000025 /* DomainTests.swift */; };
+		000000000000000000000061 /* MediaPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000060 /* MediaPolicyTests.swift */; };
 		000000000000000000000028 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000027 /* SettingsStoreTests.swift */; };
 		00000000000000000000002A /* UpdaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000029 /* UpdaterTests.swift */; };
 		00000000000000000000002C /* UpdateControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002B /* UpdateControllerTests.swift */; };
@@ -67,6 +68,7 @@
 		000000000000000000000021 /* MacOSNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacOSNative.swift"; sourceTree = "<group>"; };
 		000000000000000000000023 /* WebViewPaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebViewPaneView.swift"; sourceTree = "<group>"; };
 		000000000000000000000025 /* DomainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DomainTests.swift"; sourceTree = "<group>"; };
+		000000000000000000000060 /* MediaPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaPolicyTests.swift"; sourceTree = "<group>"; };
 		000000000000000000000027 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsStoreTests.swift"; sourceTree = "<group>"; };
 		000000000000000000000029 /* UpdaterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UpdaterTests.swift"; sourceTree = "<group>"; };
 		00000000000000000000002B /* UpdateControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UpdateControllerTests.swift"; sourceTree = "<group>"; };
@@ -136,7 +138,7 @@
 		};
 		00000000000000000000003C /* TreeStreamViewerTests */ = {
 			isa = PBXGroup;
-			children = (000000000000000000000025, 000000000000000000000027, 000000000000000000000029, 00000000000000000000002B, );
+			children = (000000000000000000000025, 000000000000000000000060, 000000000000000000000027, 000000000000000000000029, 00000000000000000000002B, );
 			path = TreeStreamViewerTests;
 			sourceTree = "<group>";
 		};
@@ -223,7 +225,7 @@
 		000000000000000000000042 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (000000000000000000000026, 000000000000000000000028, 00000000000000000000002A, 00000000000000000000002C, );
+			files = (000000000000000000000026, 000000000000000000000061, 000000000000000000000028, 00000000000000000000002A, 00000000000000000000002C, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
