@@ -78,6 +78,9 @@ jobs:
       - name: Compute version
         id: version
         shell: bash
+        # シェルインジェクション対策として入力は env 経由で渡す。
+        env:
+          BUMP: ${{ inputs.bump }}
         run: |
           set -euo pipefail
           LATEST_TAG="$(git tag --list 'v*' --sort=v:refname | tail -n1 || true)"
@@ -95,7 +98,7 @@ jobs:
             NEW_VERSION="$CURRENT"
           else
             IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
-            case "${{ inputs.bump }}" in
+            case "$BUMP" in
               major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
               minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
               patch) PATCH=$((PATCH + 1)) ;;

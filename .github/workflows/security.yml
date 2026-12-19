@@ -74,8 +74,14 @@ jobs:
 
       # 公式コンテナで semgrep scan を実行する。p/default に加え
       # Swift 向けの p/swift を適用し、検出結果がある場合は --error で失敗させる。
+      # mutable なタグ参照を検出するルールのみ除外する。既存ワークフローは
+      # 共有テンプレートから同期する ci.yml を含めて主要タグ参照で統一されており、
+      # SHA への固定はリポジトリ全体の判断として別途行うため（docs/security.md）。
       - name: Run Semgrep
-        run: semgrep scan --config p/default --config p/swift --metrics=off --error .
+        run: >-
+          semgrep scan --config p/default --config p/swift --metrics=off --error
+          --exclude-rule yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+          .
 
   # mobsfscan は iOS 向けルール（Swift / Objective-C / Info.plist 等）のため、
   # macOS アプリでは誤検出が多くなりうる。まず可視化のみを目的に非ブロッキングとする。
