@@ -1,6 +1,7 @@
 // 1つのペイン（WebView）の状態。
 
 import AppKit
+import Combine
 import Foundation
 import WebKit
 

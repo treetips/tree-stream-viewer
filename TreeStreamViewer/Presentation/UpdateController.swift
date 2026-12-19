@@ -3,6 +3,7 @@
 // 通信とファイル操作は Application の port が担い、ここでは確認・インストール・再起動の状態を保持する。
 
 import AppKit
+import Combine
 import Foundation
 
 /// アプリ本体のインストール処理の段階。
