@@ -619,7 +619,8 @@ public struct AppView: View {
         let subPanes = viewModel.subtabs.compactMap { viewModel.pane(id: $0) }
         let layout = gridLayout(count: subPanes.count, columns: viewModel.subtabColumns)
         if !layout.isEmpty {
-            let gap: CGFloat = 4
+            // カード間の間隔と外周のマージン。
+            let gap: CGFloat = 10
             let rows = max(layout.map { $0.reduce(0) { $0 + $1.rowSpan } }.max() ?? 1, 1)
             let columnCount = layout.count
             let contentWidth = max(size.width - gap * 2, 0)
@@ -677,7 +678,8 @@ public struct AppView: View {
                         let placement = placements[pane.id]
                             ?? PanePlacement(frame: CGRect(origin: .zero, size: geometry.size), isVisible: false, isActive: false)
                         WebViewPaneView(pane: pane, placement: WebViewPlacement(
-                            frame: placement.frame, isVisible: placement.isVisible, isActive: placement.isActive))
+                            frame: placement.frame, isVisible: placement.isVisible, isActive: placement.isActive,
+                            cornerRadius: placement.frame.size == geometry.size ? 0 : 12))
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     // 枠線と検索バーは WebView とは別の階層に置く。
@@ -685,7 +687,7 @@ public struct AppView: View {
                         let placement = placements[pane.id]
                             ?? PanePlacement(frame: CGRect(origin: .zero, size: geometry.size), isVisible: false, isActive: false)
                         if placement.isVisible {
-                            RoundedRectangle(cornerRadius: 6)
+                            RoundedRectangle(cornerRadius: (placement.frame.size == geometry.size || pane.isInFullscreen) ? 0 : 12, style: .continuous)
                                 .stroke(placement.isActive ? Color.accentColor : Color(nsColor: .separatorColor),
                                         lineWidth: placement.isActive ? 2 : 1)
                                 .frame(width: placement.frame.width, height: placement.frame.height)

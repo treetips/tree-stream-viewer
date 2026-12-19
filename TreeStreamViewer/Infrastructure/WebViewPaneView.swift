@@ -242,10 +242,13 @@ public struct WebViewPlacement: Equatable {
     public let frame: CGRect
     public let isVisible: Bool
     public let isActive: Bool
-    public init(frame: CGRect, isVisible: Bool, isActive: Bool) {
+    /// カード表示用の角丸（0 は角丸なし）。
+    public let cornerRadius: CGFloat
+    public init(frame: CGRect, isVisible: Bool, isActive: Bool, cornerRadius: CGFloat = 0) {
         self.frame = frame
         self.isVisible = isVisible
         self.isActive = isActive
+        self.cornerRadius = cornerRadius
     }
 }
 
@@ -460,6 +463,13 @@ public struct WebViewPaneView: NSViewRepresentable {
         // 位置・表示・ヒット判定は SwiftUI のモディファイアではなく NSView 側で適用する。
         // 状態に応じてモディファイアを変えると NSView が付け外しされ、ページが再描画される。
         if webView.frame != placement.frame { webView.frame = placement.frame }
+        // カード表示のため角を丸める。全画面中は角丸を外す。
+        webView.wantsLayer = true
+        let cornerRadius: CGFloat = pane.isInFullscreen ? 0 : placement.cornerRadius
+        if webView.layer?.cornerCurve != .continuous { webView.layer?.cornerCurve = .continuous }
+        if webView.layer?.cornerRadius != cornerRadius { webView.layer?.cornerRadius = cornerRadius }
+        let masksToBounds = cornerRadius > 0
+        if webView.layer?.masksToBounds != masksToBounds { webView.layer?.masksToBounds = masksToBounds }
         let targetAlpha: CGFloat = placement.isVisible ? 1 : 0
         if webView.alphaValue != targetAlpha { webView.alphaValue = targetAlpha }
         webView.setAccessibilityHidden(!placement.isVisible)

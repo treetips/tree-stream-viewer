@@ -3,8 +3,7 @@
 import SwiftUI
 
 extension View {
-    /// 浮動するツールバー／オーバーレイ要素向けの Liquid Glass 背景。macOS 26 未満では Material に落とす。
-    /// コンテンツ面や大きな背景面には使わない（ガラスは浮動するコントロール向けのため）。
+    /// Liquid Glass 背景。macOS 26 未満では Material に落とす。
     @ViewBuilder
     func liquidGlassBackground<S: Shape>(
         in shape: S,
