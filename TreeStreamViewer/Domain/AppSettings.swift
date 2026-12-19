@@ -49,6 +49,8 @@ public struct AppSettings: Codable, Equatable {
     public var appearanceIndex: Int
     public var fontSizeIndex: Int
     public var languageIndex: Int
+    /// ウィンドウの境界線を表示するか。
+    public var windowBorderEnabled: Bool
     /// ホバー時の動画プレビューの再生可否。
     public var hoverPreviewEnabled: Bool
     /// ホバー時の動画プレビューで音声を再生するか。
@@ -57,12 +59,14 @@ public struct AppSettings: Codable, Equatable {
     public var subtabColumns: Int
 
     public init(pinnedURLs: [String] = [], appearanceIndex: Int = 0, fontSizeIndex: Int = 1, languageIndex: Int = 1,
+                windowBorderEnabled: Bool = true,
                 hoverPreviewEnabled: Bool = true, hoverPreviewAudioEnabled: Bool = false,
                 subtabColumns: Int = defaultSubtabColumns) {
         self.pinnedURLs = pinnedURLs
         self.appearanceIndex = appearanceIndex
         self.fontSizeIndex = fontSizeIndex
         self.languageIndex = languageIndex
+        self.windowBorderEnabled = windowBorderEnabled
         self.hoverPreviewEnabled = hoverPreviewEnabled
         self.hoverPreviewAudioEnabled = hoverPreviewAudioEnabled
         self.subtabColumns = subtabColumns
@@ -76,6 +80,7 @@ public struct AppSettings: Codable, Equatable {
         case appearanceIndex = "appearance_index"
         case fontSizeIndex = "font_size_index"
         case languageIndex = "language_index"
+        case windowBorderEnabled = "window_border_enabled"
         case hoverPreviewEnabled = "hover_preview_enabled"
         case hoverPreviewAudioEnabled = "hover_preview_audio_enabled"
         case subtabColumns = "subtab_columns"
@@ -87,6 +92,7 @@ public struct AppSettings: Codable, Equatable {
         appearanceIndex = try c.decodeIfPresent(Int.self, forKey: .appearanceIndex) ?? 0
         fontSizeIndex = try c.decodeIfPresent(Int.self, forKey: .fontSizeIndex) ?? 1
         languageIndex = try c.decodeIfPresent(Int.self, forKey: .languageIndex) ?? 1
+        windowBorderEnabled = try c.decodeIfPresent(Bool.self, forKey: .windowBorderEnabled) ?? true
         hoverPreviewEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewEnabled) ?? true
         hoverPreviewAudioEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewAudioEnabled) ?? false
         subtabColumns = try c.decodeIfPresent(Int.self, forKey: .subtabColumns) ?? defaultSubtabColumns

@@ -22,9 +22,11 @@ public struct AddTabDialog: View {
                 .border(Color(nsColor: .separatorColor))
                 .focused($focused)
             HStack {
+                Button { dismiss() } label: {
+                    Text("キャンセル").frame(width: 140)
+                }
                 Spacer()
-                Button("キャンセル") { dismiss() }
-                Button("追加") {
+                Button {
                     let hasValid = text.split(separator: "\n", omittingEmptySubsequences: false)
                         .map { $0.trimmingCharacters(in: .whitespaces) }
                         .filter { !$0.isEmpty }
@@ -38,8 +40,12 @@ public struct AddTabDialog: View {
                         return
                     }
                     dismiss()
+                } label: {
+                    Text("追加").frame(width: 140)
                 }
                 .keyboardShortcut(.return, modifiers: .command)
+                .buttonStyle(.borderedProminent)
+                .tint(Color.accentColor)
             }
         }
         .padding(20)
@@ -115,7 +121,7 @@ public struct SettingsDialog: View {
             .frame(maxWidth: .infinity)
             .background(Color(nsColor: .windowBackgroundColor))
         }
-        .frame(width: 640, height: 480)
+        .frame(width: 720, height: 540)
     }
 
     private var tabTitle: LocalizedStringKey {
@@ -240,6 +246,12 @@ public struct SettingsDialog: View {
                         .labelsHidden()
                         .pickerStyle(.segmented)
                         .frame(width: 200)
+                    }
+                    Divider().padding(.horizontal, 16)
+                    settingsRow(label: "ウィンドウの境界線を表示") {
+                        Toggle("", isOn: Binding(get: { viewModel.windowBorderEnabled }, set: { viewModel.windowBorderEnabled = $0 }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
                     }
                 }
             }

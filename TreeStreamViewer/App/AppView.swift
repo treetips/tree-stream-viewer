@@ -61,10 +61,18 @@ public struct AppView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            tabBar
-            mainArea
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ZStack {
+            VStack(spacing: 0) {
+                tabBar
+                mainArea
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            // ウィンドウ全体の境界線。前景色を半透明にした色で、黒い背景と白い背景のどちらでも境界が判る。
+            if viewModel.settings.windowBorderEnabled {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(minWidth: 1000, minHeight: 700)
@@ -182,6 +190,26 @@ public struct AppView: View {
             Divider()
         }
         .background(Color(nsColor: .controlBackgroundColor))
+        // 開発ビルドと配布版を見分けられるようにする（レイアウトには影響させない）。
+        .overlay(alignment: .bottomTrailing) {
+            devBadge
+                .padding(.trailing, 8)
+                .padding(.bottom, 6)
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private var devBadge: some View {
+        #if DEBUG
+        Text("開発版")
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(Color.black.opacity(0.85))
+            .padding(.horizontal, 20)
+            .padding(.vertical, 4)
+            .background(Color.orange)
+            .clipShape(Capsule())
+        #endif
     }
 
     @ViewBuilder
@@ -608,6 +636,11 @@ public struct AppView: View {
         let isActive: Bool
     }
 
+    /// サブタブカードの角丸。全画面表示と全面表示では角丸なし。
+    private func subtabCardCornerRadius(frame: CGRect, fullSize: CGSize, isFullscreen: Bool) -> CGFloat {
+        (frame.size == fullSize || isFullscreen) ? 0 : 12
+    }
+
     private func panePlacements(in size: CGSize) -> [PaneId: PanePlacement] {
         let fullFrame = CGRect(origin: .zero, size: size)
         // 非表示中も各ペインの本来のフレームを保つ。全画面フレームで隠すと、
@@ -674,25 +707,56 @@ public struct AppView: View {
                     // 全ペインを同じ階層に置き、WebView のモディファイアは状態によって変えない。
                     // 表示状態・位置・ヒット判定は WebView 側で NSView に対して適用する。
                     // 状態でモディファイアを変えると NSView が付け外しされ、ページが再描画される。
+                    // カードの影は WebView より背面に置く。
+                    ForEach(viewModel.panes) { pane in
+                        let placement = placements[pane.id]
+                            ?? PanePlacement(frame: CGRect(origin: .zero, size: geometry.size), isVisible: false, isActive: false)
+                        let cornerRadius = subtabCardCornerRadius(frame: placement.frame, fullSize: geometry.size, isFullscreen: pane.isInFullscreen)
+                        if placement.isVisible && cornerRadius > 0 {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(Color(nsColor: .controlBackgroundColor))
+                                .frame(width: placement.frame.width, height: placement.frame.height)
+                                .shadow(color: Color.black.opacity(placement.isActive ? 0.32 : 0.2),
+                                        radius: placement.isActive ? 9 : 6, x: 0, y: placement.isActive ? 4 : 3)
+                                .position(x: placement.frame.midX, y: placement.frame.midY)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     ForEach(viewModel.panes) { pane in
                         let placement = placements[pane.id]
                             ?? PanePlacement(frame: CGRect(origin: .zero, size: geometry.size), isVisible: false, isActive: false)
                         WebViewPaneView(pane: pane, placement: WebViewPlacement(
                             frame: placement.frame, isVisible: placement.isVisible, isActive: placement.isActive,
-                            cornerRadius: placement.frame.size == geometry.size ? 0 : 12))
+                            cornerRadius: subtabCardCornerRadius(frame: placement.frame, fullSize: geometry.size, isFullscreen: pane.isInFullscreen)))
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     // 枠線と検索バーは WebView とは別の階層に置く。
                     ForEach(viewModel.panes) { pane in
                         let placement = placements[pane.id]
                             ?? PanePlacement(frame: CGRect(origin: .zero, size: geometry.size), isVisible: false, isActive: false)
+                        let cornerRadius = subtabCardCornerRadius(frame: placement.frame, fullSize: geometry.size, isFullscreen: pane.isInFullscreen)
                         if placement.isVisible {
-                            RoundedRectangle(cornerRadius: (placement.frame.size == geometry.size || pane.isInFullscreen) ? 0 : 12, style: .continuous)
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                                 .stroke(placement.isActive ? Color.accentColor : Color(nsColor: .separatorColor),
                                         lineWidth: placement.isActive ? 2 : 1)
                                 .frame(width: placement.frame.width, height: placement.frame.height)
                                 .position(x: placement.frame.midX, y: placement.frame.midY)
                                 .allowsHitTesting(false)
+                            // 上部ハイライトと下部シェードで縁に立体感を持たせる。
+                            if cornerRadius > 0 {
+                                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                    .strokeBorder(LinearGradient(
+                                        stops: [
+                                            Gradient.Stop(color: Color.white.opacity(0.35), location: 0),
+                                            Gradient.Stop(color: Color.white.opacity(0.08), location: 0.18),
+                                            Gradient.Stop(color: Color.clear, location: 0.3),
+                                            Gradient.Stop(color: Color.black.opacity(0.1), location: 1),
+                                        ],
+                                        startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                                    .frame(width: placement.frame.width, height: placement.frame.height)
+                                    .position(x: placement.frame.midX, y: placement.frame.midY)
+                                    .allowsHitTesting(false)
+                            }
                         }
                         if placement.isActive, pane.isFindBarVisible {
                             FindBar(pane: pane)

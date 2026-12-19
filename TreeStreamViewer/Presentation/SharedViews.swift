@@ -17,6 +17,7 @@ extension View {
             background(fallback, in: shape)
         }
     }
+
 }
 
 /// favicon を表示する。取得できない場合は汎用アイコンへ重ねて代替する。
