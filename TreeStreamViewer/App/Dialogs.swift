@@ -73,6 +73,15 @@ private struct TabLayoutPreview: View {
     }
 }
 
+/// 角丸の Liquid Glass カード。macOS 26 未満では Material に落とす。
+@MainActor
+private func liquidGlassCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    return content()
+        .liquidGlassBackground(in: shape)
+        .overlay(shape.stroke(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1))
+}
+
 /// 設定ダイアログ。サイドバーで項目を切り替え、右側にグループカード形式で設定を表示する。
 /// ピン留めと外観・文字の大きさ・言語は即時反映される。
 public struct SettingsDialog: View {
@@ -185,13 +194,6 @@ public struct SettingsDialog: View {
         .buttonStyle(.plain)
     }
 
-    /// グループカード。行と行の間は区切り線を引く。
-    private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content()
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 1))
-    }
-
     private func settingsRow<Content: View>(label: LocalizedStringKey, @ViewBuilder control: () -> Content) -> some View {
         HStack(spacing: 12) {
             Text(label).font(.callout)
@@ -203,81 +205,89 @@ public struct SettingsDialog: View {
     }
 
     private var generalTab: some View {
-        settingsCard {
-            VStack(alignment: .leading, spacing: 0) {
-                settingsRow(label: "外観モード") {
-                    Picker("", selection: Binding(get: { viewModel.appearanceIndex }, set: { viewModel.appearanceIndex = $0 })) {
-                        Text("自動").tag(0)
-                        Text("ライト").tag(1)
-                        Text("ダーク").tag(2)
+        VStack(alignment: .leading, spacing: 12) {
+            liquidGlassCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow(label: "外観モード") {
+                        Picker("", selection: Binding(get: { viewModel.appearanceIndex }, set: { viewModel.appearanceIndex = $0 })) {
+                            Text("自動").tag(0)
+                            Text("ライト").tag(1)
+                            Text("ダーク").tag(2)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 200)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    Divider().padding(.horizontal, 16)
+                    settingsRow(label: "言語") {
+                        Picker("", selection: Binding(get: { viewModel.languageIndex }, set: { viewModel.languageIndex = $0 })) {
+                            ForEach(Array(languageOptions.enumerated()), id: \.offset) { index, _ in
+                                Text(viewModel.languageOptionLabel(index)).tag(index)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 190)
+                        Image(systemName: "info.circle")
+                            .help("表示言語を選択します。自動の場合はOSの言語設定に従います。")
+                    }
+                    Divider().padding(.horizontal, 16)
+                    settingsRow(label: "文字の大きさ") {
+                        Picker("", selection: Binding(get: { viewModel.fontSizeIndex }, set: { viewModel.fontSizeIndex = $0 })) {
+                            Text("小さい").tag(0)
+                            Text("標準").tag(1)
+                            Text("大きい").tag(2)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 200)
+                    }
                 }
-                Divider().padding(.horizontal, 16)
-                settingsRow(label: "言語") {
-                    Picker("", selection: Binding(get: { viewModel.languageIndex }, set: { viewModel.languageIndex = $0 })) {
-                        ForEach(Array(languageOptions.enumerated()), id: \.offset) { index, _ in
-                            Text(viewModel.languageOptionLabel(index)).tag(index)
+            }
+            liquidGlassCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow(label: "タブの列数") {
+                        HStack(spacing: 8) {
+                            Slider(value: Binding(
+                                get: { Double(viewModel.subtabColumns) },
+                                set: { viewModel.subtabColumns = Int($0.rounded()) }
+                            ), in: Double(subtabColumnRange.lowerBound)...Double(subtabColumnRange.upperBound), step: 1)
+                            .frame(width: 180)
+                            Text("\(viewModel.subtabColumns)列")
+                                .frame(width: 48, alignment: .trailing)
+                            Image(systemName: "info.circle")
+                                .help("左の列から縦にタブが並び、この数だけ列が並びます。")
                         }
                     }
-                    .labelsHidden()
-                    .frame(width: 190)
-                    Image(systemName: "info.circle")
-                        .help("表示言語を選択します。自動の場合はOSの言語設定に従います。")
-                }
-                Divider().padding(.horizontal, 16)
-                settingsRow(label: "文字の大きさ") {
-                    Picker("", selection: Binding(get: { viewModel.fontSizeIndex }, set: { viewModel.fontSizeIndex = $0 })) {
-                        Text("小さい").tag(0)
-                        Text("標準").tag(1)
-                        Text("大きい").tag(2)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("並びのプレビュー")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TabLayoutPreview(columns: viewModel.subtabColumns)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
                 }
-                Divider().padding(.horizontal, 16)
-                settingsRow(label: "タブの列数") {
-                    HStack(spacing: 8) {
-                        Slider(value: Binding(
-                            get: { Double(viewModel.subtabColumns) },
-                            set: { viewModel.subtabColumns = Int($0.rounded()) }
-                        ), in: Double(subtabColumnRange.lowerBound)...Double(subtabColumnRange.upperBound), step: 1)
-                        .frame(width: 180)
-                        Text("\(viewModel.subtabColumns)列")
-                            .frame(width: 48, alignment: .trailing)
-                        Image(systemName: "info.circle")
-                            .help("左の列から縦にタブが並び、この数だけ列が並びます。")
+            }
+            liquidGlassCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow(label: "ホバー時に動画を再生") {
+                        Toggle("", isOn: Binding(get: { viewModel.hoverPreviewEnabled }, set: { viewModel.hoverPreviewEnabled = $0 }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
                     }
+                    settingsRow(label: "ホバー時に音声を再生") {
+                        Toggle("", isOn: Binding(get: { viewModel.hoverPreviewAudioEnabled }, set: { viewModel.hoverPreviewAudioEnabled = $0 }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+                    .disabled(!viewModel.hoverPreviewEnabled)
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("並びのプレビュー")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TabLayoutPreview(columns: viewModel.subtabColumns)
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
-                Divider().padding(.horizontal, 16)
-                settingsRow(label: "ホバー時に動画を再生") {
-                    Toggle("", isOn: Binding(get: { viewModel.hoverPreviewEnabled }, set: { viewModel.hoverPreviewEnabled = $0 }))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-                settingsRow(label: "ホバー時に音声を再生") {
-                    Toggle("", isOn: Binding(get: { viewModel.hoverPreviewAudioEnabled }, set: { viewModel.hoverPreviewAudioEnabled = $0 }))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-                .disabled(!viewModel.hoverPreviewEnabled)
             }
         }
     }
 
     private var pinnedTab: some View {
-        settingsCard {
+        liquidGlassCard {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
                     TextField("https://www.youtube.com/feed/subscriptions", text: $pinnedURLText)
@@ -334,7 +344,7 @@ public struct SettingsDialog: View {
                 let binding = Binding<UserCSSStyle>(
                     get: { viewModel.userCSSStyles.first(where: { $0.id == style.id }) ?? style },
                     set: { viewModel.updateUserCSSStyle($0) })
-                settingsCard {
+                liquidGlassCard {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 10) {
                             Toggle("", isOn: binding.enabled)
@@ -426,11 +436,11 @@ public struct AboutContent: View {
     private func section<Content: View>(title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.callout.weight(.semibold))
-            content()
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 1))
+            liquidGlassCard {
+                content()
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
