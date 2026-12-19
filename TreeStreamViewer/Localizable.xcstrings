@@ -1151,6 +1151,26 @@
         }
       }
     },
+    "ウィンドウの境界線を表示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show window border"
+          }
+        }
+      }
+    },
+    "開発版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dev"
+          }
+        }
+      }
+    },
     "ユーザーCSS": {
       "localizations": {
         "en": {

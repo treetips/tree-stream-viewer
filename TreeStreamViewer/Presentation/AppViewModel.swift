@@ -161,6 +161,15 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
+    /// ウィンドウの境界線の表示。変更は即時に設定ファイルへ保存される。
+    public var windowBorderEnabled: Bool {
+        get { settings.windowBorderEnabled }
+        set {
+            settings.windowBorderEnabled = newValue
+            saveSettings()
+        }
+    }
+
 
     /// サブタブが横に並ぶ列数。変更は即時に設定ファイルへ保存される。
     public var subtabColumns: Int {
