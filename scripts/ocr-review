@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Open Code Review を実行する。モデルと推論量は固定する
+# （docs/design/code-review.md の選定ルール）。
+# 設定は一時的なものとし、終了時に必ず元へ戻す。
+model="deepseek-v4.1-flash-fast"
+
+config="$HOME/.opencodereview/config.json"
+backup="$(mktemp)"
+cp "$config" "$backup"
+
+cleanup() {
+  cp "$backup" "$config"
+  rm -f "$backup"
+}
+trap cleanup EXIT
+
+ocr config set custom_providers.opencode-go.model "$model" >/dev/null
+# 推論量を high に固定する。
+ocr config set custom_providers.opencode-go.extra_body '{"reasoning_effort":"high"}' >/dev/null
+
+# high 推論では疎通確認に時間がかかる場合があるため、タイムアウトを長めに取る。
+if ! test_output="$(OCR_LLM_TIMEOUT=60 ocr llm test 2>&1)"; then
+  echo "$test_output" >&2
+  echo "OCR model unavailable: $model" >&2
+  exit 1
+fi
+echo "Using model: $model" >&2
+# リクエスト単位のタイムアウトは既定の300秒を明示する。
+OCR_LLM_TIMEOUT=300 ocr review "$@"
