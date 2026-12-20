@@ -3,7 +3,7 @@
 import Foundation
 
 /// 前回のタブ状態の保存先を表すポート。実装は Infrastructure 層が担う。
-public protocol SessionStore: AnyObject {
+nonisolated public protocol SessionStore: AnyObject {
     func load() -> TabSession
     func save(_ session: TabSession)
 }

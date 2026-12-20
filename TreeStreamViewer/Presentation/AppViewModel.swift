@@ -9,7 +9,7 @@ import SwiftUI
 public let languageOptions = ["自動", "日本語 (ja-JP)", "英語 (en-US)"]
 
 /// 文字の大きさのインデックスに対応するremサイズ（px）。
-public func fontRemSize(index: Int) -> CGFloat {
+nonisolated public func fontRemSize(index: Int) -> CGFloat {
     switch index {
     case 0: return 14
     case 2: return 18
@@ -17,7 +17,7 @@ public func fontRemSize(index: Int) -> CGFloat {
     }
 }
 /// 言語設定に対応するロケール。自動の場合はOSのロケールに追随する。
-public func appLocale(for language: AppLanguage) -> Locale {
+nonisolated public func appLocale(for language: AppLanguage) -> Locale {
     switch language {
     case .japanese: return Locale(identifier: "ja_JP")
     case .english: return Locale(identifier: "en_US")
@@ -26,7 +26,7 @@ public func appLocale(for language: AppLanguage) -> Locale {
 }
 
 /// 外観モードのインデックス（0=自動, 1=ライト, 2=ダーク）に対応するカラースキーム。
-public func appearanceColorScheme(index: Int) -> ColorScheme? {
+nonisolated public func appearanceColorScheme(index: Int) -> ColorScheme? {
     switch index {
     case 1: return .light
     case 2: return .dark
@@ -34,22 +34,11 @@ public func appearanceColorScheme(index: Int) -> ColorScheme? {
     }
 }
 
-/// Localizableカタログから指定ロケールで文字列を引く。書式指定子を含む場合はargsで置換する。
-public func localizedString(_ key: String, locale: Locale, args: CVarArg...) -> String {
-    let languageCode = locale.language.languageCode?.identifier
-    // 日本語はカタログのソース言語のため、キーがそのまま日本語文言になる。
-    // バンドルの優先ロケールに左右されないよう、ここで決定的に返す。
-    let format: String
-    if languageCode == "ja" {
-        format = key
-    } else if let languageCode,
-              let path = Bundle.main.path(forResource: languageCode, ofType: "lproj"),
-              let localizedBundle = Bundle(path: path) {
-        format = NSLocalizedString(key, tableName: "Localizable", bundle: localizedBundle, value: key, comment: "")
-    } else {
-        format = NSLocalizedString(key, tableName: "Localizable", bundle: Bundle.main, value: key, comment: "")
-    }
-    return args.isEmpty ? format : String(format: format, arguments: args)
+/// Localizableカタログのシンボルを指定ロケールで解決する。
+nonisolated public func localizedString(_ resource: LocalizedStringResource, locale: Locale) -> String {
+    var resource = resource
+    resource.locale = locale
+    return String(localized: resource)
 }
 
 /// タブとアクティブタブ、設定、表示中ダイアログを保持する。
@@ -183,14 +172,18 @@ public final class AppViewModel: ObservableObject {
     /// 現在の表示言語ロケール。
     public var locale: Locale { appLocale(for: settings.language) }
 
-    /// Localizableカタログから現在の表示言語で文字列を引く。書式指定子を含む場合はargsで置換する。
-    public func localized(_ key: String, _ args: CVarArg...) -> String {
-        localizedString(key, locale: locale, args: args)
+    /// Localizableカタログのシンボルを現在の表示言語で解決する。
+    public func localized(_ resource: LocalizedStringResource) -> String {
+        localizedString(resource, locale: locale)
     }
 
     /// 言語の選択肢ラベル（現在の表示言語）。
     public func languageOptionLabel(_ index: Int) -> String {
-        localized(languageOptions[index])
+        switch index {
+        case 0: return localized(.自動)
+        case 1: return localized(.日本語JaJp)
+        default: return localized(.英語EnUs)
+        }
     }
 
     /// 表示言語を更新コントローラ・更新実装・コンテキストメニューへ伝える。
@@ -401,7 +394,7 @@ public final class AppViewModel: ObservableObject {
             case let .success(url):
                 lastAdded = createSubtab(url: url)
             case let .failure(error):
-                print("[url]\(error.message)")
+                print("[url]\(error.description)")
             }
         }
         if let lastAdded {
@@ -463,7 +456,7 @@ public final class AppViewModel: ObservableObject {
             pane.navigate(to: url)
             pane.focusSurface()
         case let .failure(error):
-            warningMessage = localized(error.messageKey)
+            warningMessage = localized(error.message)
         }
     }
 
@@ -558,7 +551,7 @@ public final class AppViewModel: ObservableObject {
         }
         let unknownCount = subtabs.filter { startTimes[$0] == nil }.count
         if unknownCount > 0 {
-            warningMessage = localized("%lld件の開始時刻を取得できませんでした。取得できたタブのみを並び替えています。", unknownCount)
+            warningMessage = localized(.件の開始時刻を取得できませんでした取得できたタブのみを並び替えています(unknownCount))
         }
     }
 

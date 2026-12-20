@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import CoreTransferable
 
 /// ペインの安定した識別子。
-public struct PaneId: Hashable, Comparable, Codable, Transferable {
+nonisolated public struct PaneId: Hashable, Comparable, Codable, Transferable {
     public static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .text)
     }
@@ -15,7 +15,7 @@ public struct PaneId: Hashable, Comparable, Codable, Transferable {
 }
 
 /// 現在のインデックスから前後のタブのインデックスを求める。端では循環する。
-public func adjacentIndex(current: Int?, count: Int, forward: Bool) -> Int? {
+nonisolated public func adjacentIndex(current: Int?, count: Int, forward: Bool) -> Int? {
     if count == 0 { return nil }
     switch current {
     case let .some(index) where forward:
@@ -28,14 +28,14 @@ public func adjacentIndex(current: Int?, count: Int, forward: Bool) -> Int? {
 }
 
 /// Cmd+数字で選ばれるタブの種類。
-public enum TabPositionTarget: Equatable {
+nonisolated public enum TabPositionTarget: Equatable {
     case pinned(Int)
     case group
     case subtab(Int)
 }
 
 /// Cmd+数字の位置（1始まり）を、ピン留め数とサブタブ数から対象へ変換する。
-public func tabPositionTarget(position: Int, pinnedCount: Int, subtabCount: Int) -> TabPositionTarget? {
+nonisolated public func tabPositionTarget(position: Int, pinnedCount: Int, subtabCount: Int) -> TabPositionTarget? {
     if position == 0 { return nil }
     if position <= pinnedCount { return .pinned(position - 1) }
     if position == pinnedCount + 1 {
@@ -47,7 +47,7 @@ public func tabPositionTarget(position: Int, pinnedCount: Int, subtabCount: Int)
 }
 
 /// YouTubeのURLから動画IDを求める。watch・youtu.be・shorts の形式に対応する。
-public func youtubeVideoID(from urlString: String) -> String? {
+nonisolated public func youtubeVideoID(from urlString: String) -> String? {
     guard let url = URL(string: urlString), let host = url.host?.lowercased() else { return nil }
     if host == "youtu.be" {
         let id = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -66,7 +66,7 @@ public func youtubeVideoID(from urlString: String) -> String? {
 }
 
 /// ISO 8601文字列（小数秒なし・あり両対応）を日付へ変換する。
-public func parseISO8601Date(_ value: String) -> Date? {
+nonisolated public func parseISO8601Date(_ value: String) -> Date? {
     let fractional = ISO8601DateFormatter()
     fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     if let date = fractional.date(from: value) { return date }
@@ -78,7 +78,7 @@ public func parseISO8601Date(_ value: String) -> Date? {
 /// ページ内データから取得した開始時刻を、期待する動画と一致する場合のみ採用する。
 /// SPA遷移直後など別動画の応答を拾わないための照合。時刻はISO 8601文字列を優先し、
 /// なければepoch秒（定期配信の待機画面が持つ値）を使う。
-public func youTubeStartDate(videoID: String?, expectedVideoID: String?, startTimestamp: String?, scheduledStartEpoch: TimeInterval?) -> Date? {
+nonisolated public func youTubeStartDate(videoID: String?, expectedVideoID: String?, startTimestamp: String?, scheduledStartEpoch: TimeInterval?) -> Date? {
     if let expectedVideoID, !expectedVideoID.isEmpty, videoID != expectedVideoID { return nil }
     if let startTimestamp, let date = parseISO8601Date(startTimestamp) { return date }
     if let scheduledStartEpoch, scheduledStartEpoch > 0 {
@@ -89,7 +89,7 @@ public func youTubeStartDate(videoID: String?, expectedVideoID: String?, startTi
 
 /// サブタブを配信予定時間の順に並び替えた結果を返す。昇順は早く始まる順、降順は遅く始まる順。
 /// 時刻が不明なタブは元の順序を保ったまま末尾に残し、同刻のタブも元の順序を保つ（安定ソート）。
-public func sortedSubtabsByStartTime(_ subtabs: [PaneId], startTimes: [PaneId: Date], ascending: Bool) -> [PaneId] {
+nonisolated public func sortedSubtabsByStartTime(_ subtabs: [PaneId], startTimes: [PaneId: Date], ascending: Bool) -> [PaneId] {
     let decorated = Array(subtabs.enumerated())
     let known = decorated.filter { startTimes[$0.element] != nil }
     let unknown = decorated.filter { startTimes[$0.element] == nil }
@@ -103,7 +103,7 @@ public func sortedSubtabsByStartTime(_ subtabs: [PaneId], startTimes: [PaneId: D
 }
 
 /// サブタブの並び順を移動して並び替える。変更したら true。
-public func reorderSubtabs(_ subtabs: inout [PaneId], dragged: PaneId, target: PaneId, after: Bool) -> Bool {
+nonisolated public func reorderSubtabs(_ subtabs: inout [PaneId], dragged: PaneId, target: PaneId, after: Bool) -> Bool {
     if dragged == target { return false }
     guard let from = subtabs.firstIndex(of: dragged), subtabs.contains(target) else { return false }
     let moved = subtabs.remove(at: from)

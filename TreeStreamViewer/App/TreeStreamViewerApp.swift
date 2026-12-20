@@ -112,35 +112,35 @@ struct TreeStreamViewerApp: App {
         .defaultSize(width: 1600, height: 1000)
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button("設定") {
+                Button(.設定) {
                     delegate.viewModel.openSettings(tab: 0)
                 }
                 .keyboardShortcut(",", modifiers: .command)
             }
             CommandGroup(after: .appInfo) {
-                Button("アップデートを確認") {
+                Button(.アップデートを確認) {
                     delegate.viewModel.checkForUpdates()
                 }
             }
-            CommandMenu("ファイル") {
-                Button("URLからタブを一括追加") {
+            CommandMenu(.ファイル) {
+                Button(.urlからタブを一括追加) {
                     delegate.viewModel.showingAddTabDialog = true
                 }
                 .keyboardShortcut("t", modifiers: .command)
-                Button("再読込") {
+                Button(.再読込) {
                     delegate.viewModel.activePane?.reload()
                 }
                 .keyboardShortcut("r", modifiers: .command)
-                Button("タブを閉じる") {
+                Button(.タブを閉じる) {
                     delegate.viewModel.closeActivePane()
                 }
                 .keyboardShortcut("w", modifiers: .command)
                 Divider()
-                Button("前のタブ") {
+                Button(.前のタブ) {
                     delegate.viewModel.focusPreviousTab()
                 }
                 .keyboardShortcut("[", modifiers: [.command, .shift])
-                Button("次のタブ") {
+                Button(.次のタブ) {
                     delegate.viewModel.focusNextTab()
                 }
                 .keyboardShortcut("]", modifiers: [.command, .shift])

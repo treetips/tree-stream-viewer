@@ -7,7 +7,7 @@ import SwiftUI
 
 /// WebView にフォーカスがあるとき、標準の編集ショートカット（コピー等）を実行する。
 /// アプリのツールバーやアドレスバーにフォーカスがある場合は false を返し、元の配送を維持する。
-public enum WebEditingShortcut {
+nonisolated public enum WebEditingShortcut {
     public static func action(characters: String, alt: Bool, shift: Bool) -> Selector? {
         if alt { return nil }
         switch (characters, shift) {

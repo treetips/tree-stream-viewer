@@ -3,7 +3,7 @@
 import Foundation
 
 /// 表示言語の選択。インデックスは設定ファイルの保存値と対応する。
-public enum AppLanguage: Equatable {
+nonisolated public enum AppLanguage: Equatable {
     case automatic
     case japanese
     case english
@@ -44,7 +44,7 @@ public enum AppLanguage: Equatable {
     }
 }
 /// 保存する設定値。ピン留めURLを保持し、外観・文字・言語の選択範囲は 0〜2 を前提とする。
-public struct AppSettings: Codable, Equatable {
+nonisolated public struct AppSettings: Codable, Equatable {
     public var pinnedURLs: [String]
     public var appearanceIndex: Int
     public var fontSizeIndex: Int

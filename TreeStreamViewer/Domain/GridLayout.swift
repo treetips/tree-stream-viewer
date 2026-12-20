@@ -1,7 +1,7 @@
 //! タブ数と列数に応じたグリッドのレイアウト計算。
 
 /// グリッド内の1タブの配置。
-public struct GridCell: Equatable {
+nonisolated public struct GridCell: Equatable {
     /// 左上から列順に数えたタブの並び順（0始まり）。
     public let tabIndex: Int
     /// 縦方向の占有行数。不足セルと統合した場合はその分を含む。
@@ -13,39 +13,39 @@ public struct GridCell: Equatable {
 }
 
 /// サブタブの列数の既定値（ワイドディスプレイを想定した5列）。
-public let defaultSubtabColumns = 5
+nonisolated public let defaultSubtabColumns = 5
 
 /// サブタブの列数として許可する範囲。
-public let subtabColumnRange = 1...10
+nonisolated public let subtabColumnRange = 1...10
 
 /// サブタブの列数を許可範囲へ丸める。
-public func clampedSubtabColumns(_ value: Int) -> Int {
+nonisolated public func clampedSubtabColumns(_ value: Int) -> Int {
     min(max(value, subtabColumnRange.lowerBound), subtabColumnRange.upperBound)
 }
 
 /// タブ数と設定値から行数を求める。
-public func gridRowCount(count: Int, columns: Int) -> Int {
+nonisolated public func gridRowCount(count: Int, columns: Int) -> Int {
     if count <= 0 { return 0 }
     let capacity = clampedSubtabColumns(columns)
     return (count + capacity - 1) / capacity
 }
 
 /// タブ数と設定値から実際の列数を求める。空の列は作らない。
-public func gridColumnCount(count: Int, columns: Int) -> Int {
+nonisolated public func gridColumnCount(count: Int, columns: Int) -> Int {
     if count <= 0 { return 0 }
     let rows = gridRowCount(count: count, columns: columns)
     return (count + rows - 1) / rows
 }
 
 /// タブ数と設定値から実際の列数を求める。
-public func gridColumns(count: Int, columns: Int) -> Int {
+nonisolated public func gridColumns(count: Int, columns: Int) -> Int {
     gridColumnCount(count: count, columns: columns)
 }
 
 /// タブ数と設定値から列ごとの配置を求める。
 /// 左の列から縦方向に順序どおり並べ、空いた列が出ないよう行数を決める。
 /// 最終列に不足するセルは空白にせず、直上のタブを縦に伸ばして統合する。
-public func gridLayout(count: Int, columns: Int) -> [[GridCell]] {
+nonisolated public func gridLayout(count: Int, columns: Int) -> [[GridCell]] {
     let cols = gridColumnCount(count: count, columns: columns)
     if cols == 0 { return [] }
     let rows = gridRowCount(count: count, columns: columns)

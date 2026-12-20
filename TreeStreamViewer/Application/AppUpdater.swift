@@ -2,7 +2,7 @@
 
 import Foundation
 
-public struct UpdateInfo: Codable, Equatable, Sendable {
+nonisolated public struct UpdateInfo: Codable, Equatable, Sendable {
     public let version: String
     public let url: String
     public let sha256: String
@@ -14,7 +14,7 @@ public struct UpdateInfo: Codable, Equatable, Sendable {
 }
 
 /// Major.Minor.Patch の3要素バージョン。
-public struct AppVersionNumber: Comparable, Equatable, Sendable {
+nonisolated public struct AppVersionNumber: Comparable, Equatable, Sendable {
     public let major: UInt64
     public let minor: UInt64
     public let patch: UInt64
@@ -39,7 +39,7 @@ public struct AppVersionNumber: Comparable, Equatable, Sendable {
 }
 
 /// 配置のロールバックに必要な、置き換え前後のアプリの場所。
-public struct AppPlacement: Equatable, Sendable {
+nonisolated public struct AppPlacement: Equatable, Sendable {
     public let target: URL
     public let destination: URL
     public let targetBackup: URL?
@@ -53,7 +53,7 @@ public struct AppPlacement: Equatable, Sendable {
 }
 
 /// インストール処理の進捗イベント。
-public enum InstallEvent: Sendable {
+nonisolated public enum InstallEvent: Sendable {
     case downloading(received: UInt64, total: UInt64?)
     case verifying
     case extracting
@@ -64,7 +64,7 @@ public enum InstallEvent: Sendable {
 }
 
 /// アプリ本体の更新確認・インストールのポート。実装は Infrastructure 層が担う。
-public protocol AppUpdater: AnyObject, Sendable {
+nonisolated public protocol AppUpdater: AnyObject, Sendable {
     func checkForUpdate() async throws -> UpdateInfo?
     func installUpdates(_ info: UpdateInfo) -> AsyncStream<InstallEvent>
     func launchApp(_ app: URL) throws

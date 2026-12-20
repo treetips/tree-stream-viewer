@@ -103,7 +103,7 @@ public struct AppView: View {
             UpdateAlertDialog(viewModel: viewModel, alert: alert)
                 .environment(\.locale, viewModel.locale)
         }
-        .alert("注意", isPresented: Binding<Bool>(
+        .alert(.注意, isPresented: Binding<Bool>(
             get: { viewModel.warningMessage != nil },
             set: { if !$0 { viewModel.warningMessage = nil } }
         )) {
@@ -171,7 +171,7 @@ public struct AppView: View {
                     .frame(maxWidth: .infinity, maxHeight: 24)
                 updatePill
                 toolbarColumnSlider
-                iconButton(systemImage: "gearshape", help: "設定") { viewModel.openSettings(tab: 0) }
+                iconButton(systemImage: "gearshape", help: .設定) { viewModel.openSettings(tab: 0) }
                 iconButton(systemImage: "info.circle", help: "About") { viewModel.openSettings(tab: 2) }
             }
             .frame(height: 36)
@@ -181,7 +181,7 @@ public struct AppView: View {
             if !viewModel.subtabs.isEmpty {
                 HStack(spacing: 4) {
                     subtabChips
-                    iconButton(systemImage: "plus", help: "URLからタブを一括追加") { viewModel.showingAddTabDialog = true }
+                    iconButton(systemImage: "plus", help: .urlからタブを一括追加) { viewModel.showingAddTabDialog = true }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8)
@@ -202,7 +202,7 @@ public struct AppView: View {
     @ViewBuilder
     private var devBadge: some View {
         #if DEBUG
-        Text("開発版")
+        Text(.開発版)
             .font(.subheadline.weight(.bold))
             .foregroundStyle(Color.black.opacity(0.85))
             .padding(.horizontal, 20)
@@ -295,7 +295,7 @@ public struct AppView: View {
                     Image(systemName: "xmark").font(.system(size: 9))
                 }
                 .buttonStyle(.plain)
-                .help("閉じる")
+                .help(.閉じる)
             }
             .frame(width: 160, height: 24)
             .padding(.horizontal, 4)
@@ -325,7 +325,7 @@ public struct AppView: View {
     }
 
     private func addTabButton(compact: Bool, id: String) -> some View {
-        Button("URLからタブを一括追加") {
+        Button(.urlからタブを一括追加) {
             viewModel.showingAddTabDialog = true
         }
         .buttonStyle(.borderless)
@@ -350,7 +350,7 @@ public struct AppView: View {
                 } else {
                     Image(systemName: "arrow.up.arrow.down")
                 }
-                Text(viewModel.localized("並び替え"))
+                Text(viewModel.localized(.並び替え))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9))
             }
@@ -363,20 +363,20 @@ public struct AppView: View {
         .toolbarPill(borderColor: isDisabled ? Color.accentColor.opacity(0.35) : Color.accentColor,
                      isInteractive: !isDisabled)
         .disabled(isDisabled)
-        .help("サブタブを配信予定時間順に並び替える")
+        .help(.サブタブを配信予定時間順に並び替える)
         .popover(isPresented: $showingSortMenu, arrowEdge: .bottom) {
             // ポップオーバー内は親のロケールが伝わらない場合があるため、明示的に設定する。
             // 幅は固定せず、言語ごとに内容の長さへ追従させる。
             VStack(alignment: .leading, spacing: 2) {
-                sortMenuItem("配信予定時間の昇順で並び替え", ascending: true)
-                sortMenuItem("配信予定時間の降順で並び替え", ascending: false)
+                sortMenuItem(.配信予定時間の昇順で並び替え, ascending: true)
+                sortMenuItem(.配信予定時間の降順で並び替え, ascending: false)
             }
             .padding(8)
             .environment(\.locale, viewModel.locale)
         }
     }
 
-    private func sortMenuItem(_ title: String, ascending: Bool) -> some View {
+    private func sortMenuItem(_ title: LocalizedStringResource, ascending: Bool) -> some View {
         Button {
             showingSortMenu = false
             Task { await viewModel.sortSubtabsByScheduledStart(ascending: ascending) }
@@ -397,13 +397,13 @@ public struct AppView: View {
         let activeMuted = viewModel.activePane?.isMuted ?? false
         let activePinned = viewModel.activePane?.isPinned ?? false
         return HStack(spacing: 4) {
-            iconButton(systemImage: "chevron.left", help: "戻る", disabled: !hasActive) {
+            iconButton(systemImage: "chevron.left", help: .戻る, disabled: !hasActive) {
                 viewModel.activePane?.goBack()
             }
-            iconButton(systemImage: "chevron.right", help: "進む", disabled: !hasActive) {
+            iconButton(systemImage: "chevron.right", help: .進む, disabled: !hasActive) {
                 viewModel.activePane?.goForward()
             }
-            iconButton(systemImage: "arrow.clockwise", help: "再読込", disabled: !hasActive) {
+            iconButton(systemImage: "arrow.clockwise", help: .再読込, disabled: !hasActive) {
                 viewModel.activePane?.reload()
             }
             TextField("https://...", text: $addressText)
@@ -414,13 +414,13 @@ public struct AppView: View {
                     viewModel.submitAddress(addressText)
                     syncAddress(from: viewModel.activePane)
                 }
-                .accessibilityLabel("アドレスバー")
+                .accessibilityLabel(.アドレスバー)
             iconButton(systemImage: activeMuted ? "speaker.slash" : "speaker.wave.2",
-                       help: activeMuted ? "音声ON" : "ミュート", disabled: !hasActive) {
+                       help: activeMuted ? .音声On : .ミュート, disabled: !hasActive) {
                 viewModel.toggleActiveMuted()
             }
             iconButton(systemImage: "xmark",
-                       help: activePinned ? "ピン留め中は閉じられません" : "閉じる",
+                       help: activePinned ? .ピン留め中は閉じられません : .閉じる,
                        disabled: !hasActive || activePinned) {
                 viewModel.closeActivePane()
             }
@@ -439,15 +439,15 @@ public struct AppView: View {
             ), in: Double(subtabColumnRange.lowerBound)...Double(subtabColumnRange.upperBound), step: 1)
             .frame(width: 140)
             .controlSize(.small)
-            Text("\(viewModel.subtabColumns)列")
+            Text(.列(viewModel.subtabColumns))
                 .font(.caption.monospacedDigit())
                 .frame(width: 32, alignment: .trailing)
                 .foregroundStyle(.secondary)
         }
-        .help("タブの列数")
+        .help(.タブの列数)
     }
 
-    private func iconButton(systemImage: String, help: String, disabled: Bool = false,
+    private func iconButton(systemImage: String, help: LocalizedStringResource, disabled: Bool = false,
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
@@ -503,13 +503,13 @@ public struct AppView: View {
             case .checking:
                 pill(style: .neutral) {
                     ProgressView().controlSize(.small).tint(.white)
-                    pillText("アップデートを確認中", style: .neutral)
+                    pillText(.アップデートを確認中, style: .neutral)
                 }
             case let .installing(phase):
                 pill(style: .blue) {
                     downloadingIcon(percent: phase.percent, style: .blue)
                     if phase.percent != nil {
-                        pillText("アップデートをダウンロード中", style: .blue)
+                        pillText(.アップデートをダウンロード中, style: .blue)
                         Text("\(Int(phase.percent ?? 0))%")
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(PillStyle.blue.foreground)
@@ -521,26 +521,26 @@ public struct AppView: View {
             case .failed:
                 pill(style: .red) {
                     pillIcon(systemImage: "exclamationmark", disc: Color(red: 1.0, green: 0.353, blue: 0.353), glyph: .white)
-                    pillText("インストールに失敗", style: .red)
-                    pillActionButton(title: "再実行", style: .red) { viewModel.retryUpdate() }
+                    pillText(.インストールに失敗, style: .red)
+                    pillActionButton(title: .再実行, style: .red) { viewModel.retryUpdate() }
                 }
             case .available:
                 pill(style: .blue) {
                     pillIcon(systemImage: "arrow.down", disc: Color(red: 0.216, green: 0.529, blue: 0.996), glyph: .white)
-                    pillText("アプリの更新が有ります", style: .blue)
-                    pillActionButton(title: "ダウンロード", style: .blue) { controller.installAvailableUpdate() }
+                    pillText(.アプリの更新が有ります, style: .blue)
+                    pillActionButton(title: .ダウンロード, style: .blue) { controller.installAvailableUpdate() }
                 }
             case .installed:
                 pill(style: .green) {
                     pillIcon(systemImage: "checkmark", disc: PillStyle.green.foreground, glyph: Color(red: 0.047, green: 0.078, blue: 0.055))
-                    pillText("アップデートが完了しました", style: .green)
-                    pillActionButton(title: "今すぐ再起動", style: .green) { controller.relaunch() }
+                    pillText(.アップデートが完了しました, style: .green)
+                    pillActionButton(title: .今すぐ再起動, style: .green) { controller.relaunch() }
                 }
             case .upToDate:
                 if controller.noUpdateVisible {
                     pill(style: .neutral) {
                         pillIcon(systemImage: "checkmark", disc: .white, glyph: Color(red: 0.09, green: 0.09, blue: 0.10))
-                        pillText("アプリは最新です。", style: .neutral)
+                        pillText(.アプリは最新です, style: .neutral)
                     }
                 }
             case .idle, .checkFailed:
@@ -549,7 +549,7 @@ public struct AppView: View {
         }
     }
 
-    private func pillText(_ text: LocalizedStringKey, style: PillStyle) -> some View {
+    private func pillText(_ text: LocalizedStringResource, style: PillStyle) -> some View {
         Text(text)
             .font(.callout.weight(.semibold))
             .foregroundStyle(style.foreground)
@@ -588,7 +588,7 @@ public struct AppView: View {
         }
     }
 
-    private func pillActionButton(title: LocalizedStringKey, style: PillStyle, action: @escaping () -> Void) -> some View {
+    private func pillActionButton(title: LocalizedStringResource, style: PillStyle, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.callout.weight(.semibold))
@@ -781,10 +781,11 @@ private struct FindBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            TextField("ページ内を検索", text: Binding(
+            TextField("", text: Binding(
                 get: { pane.findQuery },
                 set: { pane.setFindQuery($0) }
-            ))
+            ), prompt: Text(.ページ内を検索))
+            .accessibilityLabel(Text(.ページ内を検索))
             .textFieldStyle(.roundedBorder)
             .frame(width: 180)
             .focused($fieldFocused)
@@ -796,10 +797,19 @@ private struct FindBar: View {
                 pane.closeFindBar()
             }
 
-            Text(pane.findQuery.isEmpty ? "" : (pane.findMatchCount == 0 ? "一致なし" : "\(pane.findCurrentMatch)/\(pane.findMatchCount)"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 44, alignment: .leading)
+            Group {
+                if pane.findQuery.isEmpty {
+                    Text(verbatim: "")
+                } else if pane.findMatchCount == 0 {
+                    Text(.一致なし)
+                } else {
+                    // 件数は翻訳対象外のため、そのまま表示する。
+                    Text(verbatim: "\(pane.findCurrentMatch)/\(pane.findMatchCount)")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(minWidth: 44, alignment: .leading)
 
             Button {
                 pane.findNext(backwards: true)
@@ -807,7 +817,7 @@ private struct FindBar: View {
                 Image(systemName: "chevron.up")
             }
             .buttonStyle(.borderless)
-            .help("前の一致")
+            .help(.前の一致)
             .disabled(pane.findMatchCount == 0)
 
             Button {
@@ -816,7 +826,7 @@ private struct FindBar: View {
                 Image(systemName: "chevron.down")
             }
             .buttonStyle(.borderless)
-            .help("次の一致")
+            .help(.次の一致)
             .disabled(pane.findMatchCount == 0)
 
             Button {
@@ -825,7 +835,7 @@ private struct FindBar: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.borderless)
-            .help("検索を閉じる")
+            .help(.検索を閉じる)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)

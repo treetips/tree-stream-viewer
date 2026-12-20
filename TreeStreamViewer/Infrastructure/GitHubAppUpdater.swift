@@ -14,7 +14,7 @@ public enum AppUpdaterError: LocalizedError {
 }
 
 /// GitHub Releases を配布元とする更新実装。
-public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
+nonisolated public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
     public static let updateInfoURL = "https://github.com/treetips/tree-stream-viewer/releases/latest/download/update-info.json"
 
     private let downloadSession: URLSession
@@ -39,16 +39,16 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
 
     private var locale: Locale { appLocale(for: language) }
 
-    private func localized(_ key: String, _ args: CVarArg...) -> String {
-        localizedString(key, locale: locale, args: args)
+    private func localized(_ resource: LocalizedStringResource) -> String {
+        localizedString(resource, locale: locale)
     }
 
-    private func message(_ key: String, _ args: CVarArg...) -> AppUpdaterError {
-        AppUpdaterError.message(localized(key, args))
+    private func message(_ resource: LocalizedStringResource) -> AppUpdaterError {
+        AppUpdaterError.message(localized(resource))
     }
 
-    private static func staticMessage(_ language: AppLanguage, _ key: String, _ args: CVarArg...) -> AppUpdaterError {
-        AppUpdaterError.message(localizedString(key, locale: appLocale(for: language), args: args))
+    private static func staticMessage(_ language: AppLanguage, _ resource: LocalizedStringResource) -> AppUpdaterError {
+        AppUpdaterError.message(localizedString(resource, locale: appLocale(for: language)))
     }
 
     public init() {
@@ -66,7 +66,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         let info = try await fetchUpdateInfo()
         let current = try currentVersion()
         guard let latest = AppVersionNumber(parse: info.version) else {
-            throw message("更新情報のバージョン（%@）を読み取れませんでした。", info.version)
+            throw message(.更新情報のバージョン（）を読み取れませんでした(info.version))
         }
         return latest > current ? info : nil
     }
@@ -74,7 +74,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
     public func currentVersion() throws -> AppVersionNumber {
         let value = AppInfo.version
         guard let version = AppVersionNumber(parse: value) else {
-            throw message("現在のアプリバージョン（%@）を読み取れませんでした。", value)
+            throw message(.現在のアプリバージョン（）を読み取れませんでした(value))
         }
         return version
     }
@@ -86,20 +86,20 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
     func fetchUpdateInfo() async throws -> UpdateInfo {
         let urlString = Self.updateInfoURLString
         guard let url = URL(string: urlString) else {
-            throw message("更新情報のURLが不正です。")
+            throw message(.更新情報のUrlが不正です)
         }
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await infoSession.data(from: url)
         } catch {
-            throw message("更新情報を取得できませんでした（%@）: %@", urlString, error.localizedDescription)
+            throw message(.更新情報を取得できませんでした（）(urlString, error.localizedDescription))
         }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw message("更新情報が HTTP %lld を返しました（%@）。", http.statusCode, urlString)
+            throw message(.更新情報がHttpを返しました（）(http.statusCode, urlString))
         }
         guard data.count <= 64 * 1024 else {
-            throw message("更新情報が大きすぎます。")
+            throw message(.更新情報が大きすぎます)
         }
         do {
             let info = try JSONDecoder().decode(UpdateInfo.self, from: data)
@@ -108,19 +108,19 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         } catch let error as AppUpdaterError {
             throw error
         } catch {
-            throw message("更新情報の形式が正しくありません: %@", error.localizedDescription)
+            throw message(.更新情報の形式が正しくありません(error.localizedDescription))
         }
     }
 
     public static func validate(info: UpdateInfo, language: AppLanguage = .japanese) throws {
         if AppVersionNumber(parse: info.version) == nil {
-            throw staticMessage(language, "更新情報のバージョン（%@）が不正です。", info.version)
+            throw staticMessage(language, .更新情報のバージョン（）が不正です(info.version))
         }
         if !info.url.hasPrefix("https://") {
-            throw staticMessage(language, "更新情報の配布元が https ではありません。")
+            throw staticMessage(language, .更新情報の配布元がHttpsではありません)
         }
         if info.sha256.count != 64 || !info.sha256.allSatisfy({ $0.isHexDigit }) {
-            throw staticMessage(language, "更新情報のチェックサムが不正です。")
+            throw staticMessage(language, .更新情報のチェックサムが不正です)
         }
     }
 
@@ -168,7 +168,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         do {
             try fileManager.createDirectory(at: workDir, withIntermediateDirectories: true)
         } catch {
-            throw message("更新用の一時ディレクトリを作成できません: %@", error.localizedDescription)
+            throw message(.更新用の一時ディレクトリを作成できません(error.localizedDescription))
         }
         defer {
             // Revealed の場合は Finder で確認してもらうため残す（ここでは常に消す分岐を outcome で制御する）。
@@ -194,18 +194,18 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         let actual = try await downloadUpdate(info: info, destination: zipPath, yieldEvent: yieldEvent)
         yieldEvent(.verifying)
         if actual.caseInsensitiveCompare(info.sha256) != .orderedSame {
-            throw message("更新ZIPのチェックサムが一致しません。")
+            throw message(.更新Zipのチェックサムが一致しません)
         }
         yieldEvent(.extracting)
         let extractDir = workDir.appendingPathComponent("extracted", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
         } catch {
-            throw message("更新ZIPの展開先を作成できません: %@", error.localizedDescription)
+            throw message(.更新Zipの展開先を作成できません(error.localizedDescription))
         }
         try Self.runCommand("/usr/bin/ditto", ["-x", "-k", zipPath.path, extractDir.path], language: language)
         guard let newApp = Self.findAppBundle(in: extractDir) else {
-            throw message("更新ZIPにアプリケーションバンドルが含まれていません。")
+            throw message(.更新Zipにアプリケーションバンドルが含まれていません)
         }
         try Self.verifyApp(newApp, language: language)
         if let runningApp {
@@ -219,7 +219,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
     private func downloadUpdate(info: UpdateInfo, destination: URL,
                                 yieldEvent: @escaping (InstallEvent) -> Void) async throws -> String {
         guard let url = URL(string: info.url) else {
-            throw message("更新ZIPのURLが不正です: %@", info.url)
+            throw message(.更新ZipのUrlが不正です(info.url))
         }
         var lastError = ""
         let maxRetries = 3
@@ -240,7 +240,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
                 }
             }
         }
-        throw message("更新ZIPをダウンロードできませんでした（%lld回再試行）: %@", maxRetries, lastError)
+        throw message(.更新Zipをダウンロードできませんでした（回再試行）(maxRetries, lastError))
     }
 
     private func downloadOnce(url: URL, destination: URL,
@@ -260,11 +260,11 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         } catch let error as AppUpdaterError {
             throw error
         } catch {
-            throw message("更新ZIPを保存できません: %@", error.localizedDescription)
+            throw message(.更新Zipを保存できません(error.localizedDescription))
         }
         let response = result.1
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw message("更新ZIPの配布元が HTTP %lld を返しました（%@）", http.statusCode, url.absoluteString).permanent()
+            throw message(.更新Zipの配布元がHttpを返しました（）(http.statusCode, url.absoluteString)).permanent()
         }
         return try Self.sha256Hex(of: destination, language: language)
     }
@@ -296,13 +296,13 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         do {
             try process.run()
         } catch {
-            throw staticMessage(language, "%@ を実行できません: %@", program, error.localizedDescription)
+            throw staticMessage(language, .を実行できません(program, error.localizedDescription))
         }
         process.waitUntilExit()
         if process.terminationStatus != 0 {
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             let stderr = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            throw staticMessage(language, "%@ が終了コード %lld で終了しました%@", program, process.terminationStatus, stderr.isEmpty ? "" : ": \(stderr)")
+            throw staticMessage(language, .が終了コードで終了しました(program, Int(process.terminationStatus), stderr.isEmpty ? "" : ": \(stderr)"))
         }
     }
 
@@ -320,10 +320,10 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         do {
             try runCommand("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path], language: language)
         } catch {
-            throw staticMessage(language, "新しいアプリの署名を検証できません: %@", error.localizedDescription)
+            throw staticMessage(language, .新しいアプリの署名を検証できません(error.localizedDescription))
         }
         guard Bundle(path: app.path)?.bundleIdentifier == AppInfo.bundleID else {
-            throw staticMessage(language, "新しいアプリのバンドルIDが一致しません。")
+            throw staticMessage(language, .新しいアプリのバンドルIdが一致しません)
         }
     }
 
@@ -384,7 +384,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
             do {
                 try fileManager.moveItem(at: newApp, to: destination)
             } catch {
-                throw staticMessage(language, "新しいアプリを配置できません: %@", error.localizedDescription)
+                throw staticMessage(language, .新しいアプリを配置できません(error.localizedDescription))
             }
             destinationBackup = nil
         }
@@ -396,7 +396,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
             do {
                 try restoreDestination(destination, backup: destinationBackup)
             } catch {
-                throw staticMessage(language, "%@（新しいアプリの配置も復元できませんでした: %@）", error.localizedDescription, error.localizedDescription)
+                throw staticMessage(language, .（新しいアプリの配置も復元できませんでした）(error.localizedDescription, error.localizedDescription))
             }
             throw error
         }
@@ -419,18 +419,18 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         do {
             try restoreDestination(placement.destination, backup: placement.destinationBackup)
         } catch {
-            errors.append(localizedString("配置先の復元: %@", locale: appLocale(for: language), args: error.localizedDescription))
+            errors.append(localizedString(.配置先の復元(error.localizedDescription), locale: appLocale(for: language)))
         }
         if let backup = placement.targetBackup {
             let fileManager = FileManager.default
             if fileManager.fileExists(atPath: placement.target.path) {
                 do { try fileManager.removeItem(at: placement.target) } catch {
-                    errors.append(localizedString("旧アプリの削除: %@", locale: appLocale(for: language), args: error.localizedDescription))
+                    errors.append(localizedString(.旧アプリの削除(error.localizedDescription), locale: appLocale(for: language)))
                 }
             }
             if !fileManager.fileExists(atPath: placement.target.path) {
                 do { try fileManager.moveItem(at: backup, to: placement.target) } catch {
-                    errors.append(localizedString("旧アプリの復元: %@（バックアップ: %@）", locale: appLocale(for: language), args: error.localizedDescription, backup.path))
+                    errors.append(localizedString(.旧アプリの復元（バックアップ）(error.localizedDescription, backup.path), locale: appLocale(for: language)))
                 }
             }
         }
@@ -444,7 +444,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
         do {
             try FileManager.default.moveItem(at: target, to: backup)
         } catch {
-            throw staticMessage(language, "現在のアプリを退避できません（管理者権限が必要な場合があります）: %@", error.localizedDescription)
+            throw staticMessage(language, .現在のアプリを退避できません（管理者権限が必要な場合があります）(error.localizedDescription))
         }
         return backup
     }
@@ -457,9 +457,9 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
             do {
                 try FileManager.default.moveItem(at: backup, to: target)
             } catch {
-                throw staticMessage(language, "新しいアプリを配置できません: %@（旧アプリの復元にも失敗しました。バックアップ: %@: %@）", error.localizedDescription, backup.path, error.localizedDescription)
+                throw staticMessage(language, .新しいアプリを配置できません（旧アプリの復元にも失敗しましたバックアップ）(error.localizedDescription, backup.path, error.localizedDescription))
             }
-            throw staticMessage(language, "新しいアプリを配置できません: %@", error.localizedDescription)
+            throw staticMessage(language, .新しいアプリを配置できません(error.localizedDescription))
         }
         return backup
     }
@@ -494,7 +494,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
 
     static func sha256Hex(of file: URL, language: AppLanguage = .japanese) throws -> String {
         guard let handle = try? FileHandle(forReadingFrom: file) else {
-            throw staticMessage(language, "更新ZIPを開けませんでした。")
+            throw staticMessage(language, .更新Zipを開けませんでした)
         }
         defer { try? handle.close() }
         var hasher = SHA256()
@@ -511,7 +511,7 @@ public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable {
     }
 }
 
-private extension AppUpdaterError {
+nonisolated private extension AppUpdaterError {
     var isPermanentDownloadError: Bool {
         switch self {
         case .message(let m): return m.contains("配布元が HTTP") || m.contains("URLが不正") || m.contains("HTTP処理に失敗") || m.contains("returned HTTP") || m.contains("Invalid update ZIP URL") || m.contains("Invalid URL")
@@ -522,7 +522,7 @@ private extension AppUpdaterError {
     }
 }
 
-private extension URL {
+nonisolated private extension URL {
     var parentDirectory: URL? {
         let parent = deletingLastPathComponent()
         return parent.path.isEmpty ? nil : parent
@@ -531,7 +531,7 @@ private extension URL {
 
 /// URLSession のダウンロード進捗を転送するデリゲート。
 /// 可変状態はロックで保護し、継続の再開はロックの外で行う。
-private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+nonisolated private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let stateLock = NSLock()
     private var continuation: CheckedContinuation<(URL, URLResponse), Error>?
     private let onProgress: (UInt64, UInt64?) -> Void
@@ -584,7 +584,7 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
         // didFinishDownloadingTo 後に呼ばれる通常の完了では continuation は nil。
         guard let continuation = takeContinuation() else { return }
         if let http = task.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            continuation.resume(throwing: AppUpdaterError.message(localizedString("更新ZIPの配布元が HTTP %lld を返しました（%@）", locale: appLocale(for: language), args: http.statusCode, task.currentRequest?.url?.absoluteString ?? "")))
+            continuation.resume(throwing: AppUpdaterError.message(localizedString(.更新Zipの配布元がHttpを返しました（）(http.statusCode, task.currentRequest?.url?.absoluteString ?? ""), locale: appLocale(for: language))))
         } else {
             continuation.resume(throwing: AppUpdaterError.message(error.localizedDescription))
         }
