@@ -80,6 +80,28 @@ public struct AppView: View {
                 mainArea
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            // 今日の配信の取得中であることを、ツールバーのボタンだけでなく画面上でも分かるようにする。
+            if viewModel.isOpeningTodaysStreams {
+                VStack {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(.今日の配信を取得中)
+                            .font(.body)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .liquidGlassBackground(in: Capsule(), interactive: false)
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    )
+                    .padding(.top, 56)
+                    .allowsHitTesting(false)
+                    Spacer()
+                }
+                .transition(.opacity)
+            }
             // ウィンドウ全体の境界線。前景色を半透明にした色で、黒い背景と白い背景のどちらでも境界が判る。
             if viewModel.settings.windowBorderEnabled {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -89,6 +111,7 @@ public struct AppView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(minWidth: 1000, minHeight: 700)
+        .animation(.easeInOut(duration: 0.15), value: viewModel.isOpeningTodaysStreams)
         // タイトルバー領域にもコンテンツを広げ、トラフィックライトとツールバーを同じ行にする
         .ignoresSafeArea(edges: [.top])
         .environment(\.dynamicTypeSize, dynamicTypeSize(for: viewModel.fontSizeIndex))
@@ -179,6 +202,7 @@ public struct AppView: View {
                 groupChip
                 addTabButton(compact: true, id: "add-tab")
                 sortDropdown
+                openTodaysStreamsButton
                 commonToolbar
                 WindowDragRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: 24)
@@ -435,6 +459,32 @@ public struct AppView: View {
             .padding(8)
             .environment(\.locale, viewModel.locale)
         }
+    }
+
+    /// 購読フィードから今日の配信をまとめてサブタブで開くボタン。並び替えプルダウンの右隣に置く。
+    private var openTodaysStreamsButton: some View {
+        let isBusy = viewModel.isOpeningTodaysStreams
+        return Button {
+            Task { await viewModel.openTodaysStreams() }
+        } label: {
+            HStack(spacing: 4) {
+                if isBusy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "play.rectangle.on.rectangle")
+                }
+                Text(.今日の配信を一括で開く)
+            }
+            .font(.body)
+            .foregroundStyle(isBusy ? Color.primary.opacity(0.35) : Color.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+        }
+        .buttonStyle(.borderless)
+        .toolbarPill(borderColor: isBusy ? Color.accentColor.opacity(0.35) : Color.accentColor,
+                     isInteractive: !isBusy)
+        .disabled(isBusy)
+        .help(.購読チャンネルの今日のライブ配信と配信予定をまとめて開く)
     }
 
     private func sortMenuItem(_ title: LocalizedStringResource, ascending: Bool) -> some View {

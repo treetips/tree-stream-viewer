@@ -46,6 +46,12 @@ nonisolated public func tabPositionTarget(position: Int, pinnedCount: Int, subta
     return nil
 }
 
+/// YouTubeのページかどうか。購読フィードの取得元を選ぶために使う。
+nonisolated public func isYouTubeURL(_ urlString: String) -> Bool {
+    guard let host = URL(string: urlString)?.host?.lowercased() else { return false }
+    return host == "youtu.be" || host == "youtube.com" || host.hasSuffix(".youtube.com")
+}
+
 /// YouTubeのURLから動画IDを求める。watch・youtu.be・shorts の形式に対応する。
 nonisolated public func youtubeVideoID(from urlString: String) -> String? {
     guard let url = URL(string: urlString), let host = url.host?.lowercased() else { return nil }
@@ -85,6 +91,61 @@ nonisolated public func youTubeStartDate(videoID: String?, expectedVideoID: Stri
         return Date(timeIntervalSince1970: scheduledStartEpoch)
     }
     return nil
+}
+
+/// 購読フィードから取得したライブ配信・配信予定。開始時刻は分かる場合だけ持つ。
+nonisolated public struct YouTubeStreamCandidate: Equatable, Sendable {
+    public let videoID: String
+    public let title: String
+    public let isLive: Bool
+    public let startEpoch: TimeInterval?
+    public let startTimestamp: String?
+
+    public init(videoID: String, title: String, isLive: Bool,
+                startEpoch: TimeInterval? = nil, startTimestamp: String? = nil) {
+        self.videoID = videoID
+        self.title = title
+        self.isLive = isLive
+        self.startEpoch = startEpoch
+        self.startTimestamp = startTimestamp
+    }
+
+    /// 配信予定の開始日時。epoch秒を優先し、無ければISO 8601文字列を使う。
+    public var startsAt: Date? {
+        if let startEpoch, startEpoch > 0 { return Date(timeIntervalSince1970: startEpoch) }
+        if let startTimestamp, let date = parseISO8601Date(startTimestamp) { return date }
+        return nil
+    }
+}
+
+/// 購読フィードの候補から今日の配信だけを選ぶ。
+/// 配信中のものは開始日時が分からなくても含め、配信予定は開始日時が今日のものだけを含める。
+/// 同じ動画IDは先に現れたものを採用する。
+nonisolated public func todaysYouTubeStreams(_ candidates: [YouTubeStreamCandidate],
+                                             now: Date = Date(),
+                                             calendar: Calendar = .current) -> [YouTubeStreamCandidate] {
+    var seen = Set<String>()
+    return candidates.filter { candidate in
+        guard !candidate.videoID.isEmpty, seen.insert(candidate.videoID).inserted else { return false }
+        if candidate.isLive { return true }
+        guard let start = candidate.startsAt else { return false }
+        return calendar.isDate(start, inSameDayAs: now)
+    }
+}
+
+/// 購読フィードの配信候補を配信予定時間の降順に並べる。
+/// 開始日時が分からないもの（配信中のものなど）は後ろに置き、元の順序を保つ。
+nonisolated public func sortedYouTubeStreamsByStartDescending(_ streams: [YouTubeStreamCandidate]) -> [YouTubeStreamCandidate] {
+    let decorated = Array(streams.enumerated())
+    let known = decorated.filter { $0.element.startsAt != nil }
+    let unknown = decorated.filter { $0.element.startsAt == nil }
+    let sortedKnown = known.sorted { lhs, rhs in
+        let left = lhs.element.startsAt!
+        let right = rhs.element.startsAt!
+        if left != right { return left > right }
+        return lhs.offset < rhs.offset
+    }
+    return (sortedKnown + unknown).map(\.element)
 }
 
 /// サブタブを配信予定時間の順に並び替えた結果を返す。昇順は早く始まる順、降順は遅く始まる順。
