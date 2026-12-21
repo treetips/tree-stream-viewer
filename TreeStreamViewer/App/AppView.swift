@@ -41,6 +41,19 @@ private extension View {
     }
 }
 
+/// 選択中のタブに適用する Liquid Glass の背景。macOS 26 未満では Material に落とす。
+private struct SelectedTabBackground: View {
+    /// 選択背景とチップのクリップで共有する角丸形状。
+    static let shape = RoundedRectangle(cornerRadius: 4)
+
+    var body: some View {
+        Self.shape
+            .fill(Color.clear)
+            .liquidGlassBackground(in: Self.shape, tint: Color.accentColor.opacity(0.18), interactive: true)
+            .overlay(Self.shape.strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.5))
+    }
+}
+
 /// ドロップ位置の指標情報。
 private struct SubtabDropTarget: Equatable {
     let paneID: PaneId
@@ -202,7 +215,17 @@ public struct AppView: View {
             }
             Divider()
         }
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background {
+            // ガラスの屈折が見えるよう、控えめな縦グラデーションを敷く。
+            Color(nsColor: .controlBackgroundColor)
+                .overlay(
+                    LinearGradient(
+                        colors: [Color(nsColor: .windowBackgroundColor).opacity(0.35), Color.clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+        }
         // 開発ビルドと配布版を見分けられるようにする（レイアウトには影響させない）。
         .overlay(alignment: .bottomTrailing) {
             devBadge
@@ -234,8 +257,12 @@ public struct AppView: View {
             } label: {
                 FaviconView(faviconURL: pane.faviconURL, fallbackURL: pane.pinnedURL ?? pane.currentURL)
                     .frame(width: 24, height: 24)
-                    .background(isActive ? Color.accentColor.opacity(0.18) : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .background {
+                        if isActive {
+                            SelectedTabBackground()
+                        }
+                    }
+                    .clipShape(SelectedTabBackground.shape)
             }
             .buttonStyle(.plain)
             .help(pane.title == pane.currentURL ? (pane.pinnedURL ?? pane.currentURL) : pane.title)
@@ -265,9 +292,14 @@ public struct AppView: View {
                 }
                 .frame(width: 200, height: 24)
                 .padding(.horizontal, 4)
-                .background(isGroupActive ? Color.accentColor.opacity(0.15) : Color(nsColor: .controlColor).opacity(0.15))
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(isGroupActive ? Color.accentColor : Color.clear, lineWidth: 1))
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .background {
+                    if isGroupActive {
+                        SelectedTabBackground()
+                    } else {
+                        Color(nsColor: .controlColor).opacity(0.15)
+                    }
+                }
+                .clipShape(SelectedTabBackground.shape)
             }
             .buttonStyle(.plain)
         }
@@ -312,9 +344,15 @@ public struct AppView: View {
             }
             .frame(width: 160, height: 24)
             .padding(.horizontal, 4)
-            .background(isActive ? Color.accentColor : Color(nsColor: .controlColor).opacity(0.15))
-            .foregroundStyle(isActive ? Color.white : Color.primary)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .background {
+                if isActive {
+                    SelectedTabBackground()
+                } else {
+                    Color(nsColor: .controlColor).opacity(0.15)
+                }
+            }
+            .foregroundStyle(Color.primary)
+            .clipShape(SelectedTabBackground.shape)
             .draggable(pane.id) {
                 DraggedSubtabPreview(title: pane.title)
             }
