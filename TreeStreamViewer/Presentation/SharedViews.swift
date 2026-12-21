@@ -14,7 +14,12 @@ extension View {
         if #available(macOS 26, *) {
             glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
         } else {
-            background(fallback, in: shape)
+            // Material には tint を適用できないため、背景レイヤ内で Material の上に tint を重ねる。
+            background {
+                shape
+                    .fill(tint ?? Color.clear)
+                    .background(fallback, in: shape)
+            }
         }
     }
 
