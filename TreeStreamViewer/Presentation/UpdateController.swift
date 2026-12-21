@@ -269,7 +269,11 @@ public final class UpdateController: ObservableObject {
         guard case let .installed(app, rollback) = state else { return }
         do {
             try appUpdater.launchApp(app)
-            if let onQuit { onQuit() } else { NSApplication.shared.terminate(nil) }
+            if let onQuit {
+                onQuit()
+            } else {
+                terminateAfterClosingSheets()
+            }
         } catch {
             let message: String
             do {
@@ -281,6 +285,23 @@ public final class UpdateController: ObservableObject {
             state = .failed(message)
             notificationDismissed = false
             alert = UpdateAlert(kind: .error(title: localized(.再起動できませんでした), message: message))
+        }
+    }
+
+    /// シートやモーダルを表示したままだと `terminate` が無視されて旧プロセスが残るため、
+    /// それらを閉じてから次の実行ループで終了する。
+    private func terminateAfterClosingSheets() {
+        let application = NSApplication.shared
+        for window in application.windows {
+            if let sheet = window.attachedSheet {
+                window.endSheet(sheet)
+            }
+        }
+        if application.modalWindow != nil {
+            application.abortModal()
+        }
+        DispatchQueue.main.async {
+            application.terminate(nil)
         }
     }
 

@@ -209,6 +209,62 @@ final class UpdateControllerTests: XCTestCase {
         XCTAssertEqual(viewModel.panes.count, 24)
     }
 
+    /// 再起動は新しいアプリの起動を成功させてから旧プロセスを終了する。
+    func testRelaunchLaunchesNewAppThenQuits() async throws {
+        let app = URL(fileURLWithPath: "/Applications/TreeStreamViewer.app")
+        let rollback = AppPlacement(target: app, destination: app, targetBackup: nil, destinationBackup: nil)
+        var order: [String] = []
+        let updater = RelaunchUpdater(info: info(), events: [.installed(app: app, rollback: rollback)])
+        updater.onLaunch = { order.append("launch") }
+        let controller = UpdateController(appUpdater: updater)
+        controller.checkBackground()
+        for _ in 0..<100 where !controller.hasAppUpdate {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        controller.installAvailableUpdate()
+        for _ in 0..<100 {
+            if case .installed = controller.state { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        guard case .installed = controller.state else {
+            return XCTFail("配置完了状態になっていません: \(controller.state)")
+        }
+        controller.relaunch { order.append("quit") }
+        XCTAssertEqual(order, ["launch", "quit"])
+        XCTAssertEqual(updater.launched, [app])
+        XCTAssertTrue(updater.restored.isEmpty)
+        XCTAssertNil(controller.alert)
+    }
+
+    /// 新しいアプリの起動に失敗した場合は旧アプリへ復元し、終了しない。
+    func testRelaunchFailureRestoresAndDoesNotQuit() async throws {
+        let app = URL(fileURLWithPath: "/Applications/TreeStreamViewer.app")
+        let rollback = AppPlacement(target: app, destination: app, targetBackup: nil, destinationBackup: nil)
+        let updater = RelaunchUpdater(info: info(), events: [.installed(app: app, rollback: rollback)])
+        updater.launchError = AppUpdaterError.message("起動失敗")
+        let controller = UpdateController(appUpdater: updater)
+        controller.checkBackground()
+        for _ in 0..<100 where !controller.hasAppUpdate {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        controller.installAvailableUpdate()
+        for _ in 0..<100 {
+            if case .installed = controller.state { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        guard case .installed = controller.state else {
+            return XCTFail("配置完了状態になっていません: \(controller.state)")
+        }
+        var quit = false
+        controller.relaunch { quit = true }
+        XCTAssertFalse(quit)
+        XCTAssertEqual(updater.restored, [rollback])
+        guard case .failed = controller.state else {
+            return XCTFail("失敗状態になっていません: \(controller.state)")
+        }
+        XCTAssertNotNil(controller.alert)
+    }
+
     /// ユーザーCSSの追加・削除で保存に反映されることを確認する。
     func testUserCSSAddAndRemovePersist() throws {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
@@ -221,4 +277,40 @@ final class UpdateControllerTests: XCTestCase {
         viewModel.removeUserCSSStyle(id: style.id)
         XCTAssertTrue(userCSSStore.load().isEmpty)
     }
+}
+
+final class RelaunchUpdater: AppUpdater, @unchecked Sendable {
+    private let infoValue: UpdateInfo
+    private let installEvents: [InstallEvent]
+    var launchError: Error?
+    var onLaunch: (() -> Void)?
+    private(set) var launched: [URL] = []
+    private(set) var restored: [AppPlacement] = []
+
+    init(info: UpdateInfo, events: [InstallEvent]) {
+        self.infoValue = info
+        self.installEvents = events
+    }
+
+    func checkForUpdate() async throws -> UpdateInfo? { infoValue }
+
+    func installUpdates(_ info: UpdateInfo) -> AsyncStream<InstallEvent> {
+        let events = installEvents
+        return AsyncStream { continuation in
+            for event in events { continuation.yield(event) }
+            continuation.finish()
+        }
+    }
+
+    func launchApp(_ app: URL) throws {
+        if let launchError { throw launchError }
+        launched.append(app)
+        onLaunch?()
+    }
+
+    func restore(_ placement: AppPlacement) throws {
+        restored.append(placement)
+    }
+
+    func cleanupBackups() {}
 }
