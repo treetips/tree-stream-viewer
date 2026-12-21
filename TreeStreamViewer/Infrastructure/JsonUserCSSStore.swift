@@ -3,7 +3,7 @@
 import Foundation
 
 /// ユーザーCSS JSONのパスを持つ保管実装。
-public final class JsonUserCSSStore: UserCSSStore {
+nonisolated public final class JsonUserCSSStore: UserCSSStore {
     public let path: URL
 
     /// 保存できるエントリ数の上限。

@@ -3,7 +3,7 @@
 import Foundation
 
 /// ユーザーが定義したCSSの適用単位。
-public struct UserCSSStyle: Codable, Equatable, Identifiable {
+nonisolated public struct UserCSSStyle: Codable, Equatable, Identifiable {
     public var id: UUID
     public var name: String
     /// 対象URLへの正規表現（フルURLにマッチさせる）。

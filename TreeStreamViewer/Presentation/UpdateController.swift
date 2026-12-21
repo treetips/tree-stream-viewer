@@ -21,12 +21,12 @@ public enum InstallPhase: Equatable {
         case let .downloading(received, total):
             if let total, total > 0 {
                 let percent = min(max(Double(received) / Double(total) * 100, 0), 100)
-                return localizedString("ダウンロード %lld%%", locale: locale, args: Int(percent))
+                return localizedString(.ダウンロード(Int(percent)), locale: locale)
             }
-            return localizedString("ダウンロード中", locale: locale)
-        case .verifying: return localizedString("ダウンロードを検証中", locale: locale)
-        case .extracting: return localizedString("展開中", locale: locale)
-        case .placing: return localizedString("アプリを配置中", locale: locale)
+            return localizedString(.ダウンロード中, locale: locale)
+        case .verifying: return localizedString(.ダウンロードを検証中, locale: locale)
+        case .extracting: return localizedString(.展開中, locale: locale)
+        case .placing: return localizedString(.アプリを配置中, locale: locale)
         }
     }
 
@@ -35,10 +35,10 @@ public enum InstallPhase: Equatable {
     /// 指定ロケールでの段階ラベル。
     public func statusLabel(locale: Locale) -> String {
         switch self {
-        case .downloading: return localizedString("ダウンロード中", locale: locale)
-        case .verifying: return localizedString("ダウンロードを検証中", locale: locale)
-        case .extracting: return localizedString("展開中", locale: locale)
-        case .placing: return localizedString("アプリを配置中", locale: locale)
+        case .downloading: return localizedString(.ダウンロード中, locale: locale)
+        case .verifying: return localizedString(.ダウンロードを検証中, locale: locale)
+        case .extracting: return localizedString(.展開中, locale: locale)
+        case .placing: return localizedString(.アプリを配置中, locale: locale)
         }
     }
 
@@ -90,8 +90,8 @@ public final class UpdateController: ObservableObject {
 
     private var locale: Locale { appLocale(for: language) }
 
-    private func localized(_ key: String, _ args: CVarArg...) -> String {
-        localizedString(key, locale: locale, args: args)
+    private func localized(_ resource: LocalizedStringResource) -> String {
+        localizedString(resource, locale: locale)
     }
 
     @Published public private(set) var state: UpdateState = .idle
@@ -118,12 +118,13 @@ public final class UpdateController: ObservableObject {
     /// 更新通知を表示できるか。閉じても更新自体の状態は保持する。
     public var availableUpdateLabel: String? {
         if case .checkFailed = state { return nil }
-        return (hasAppUpdate && isNotificationVisible) ? localized("アプリの更新が有ります") : nil
+        return (hasAppUpdate && isNotificationVisible) ? localized(.アプリの更新が有ります) : nil
     }
 
-    public static let appUpdateCompletedMessage = "アプリの更新が完了しました。再起動すると適用されます。"
+    public static let appUpdateCompletedMessage = localizedString(
+        .アプリの更新が完了しました再起動すると適用されます, locale: Locale(identifier: "ja_JP"))
     public static func appUpdateAvailableMessage(version: String) -> String {
-        "アプリを v\(version) にアップデートできます。"
+        localizedString(.アプリをVにアップデートできます(version), locale: Locale(identifier: "ja_JP"))
     }
 
     // MARK: - 確認
@@ -150,7 +151,7 @@ public final class UpdateController: ObservableObject {
     public func checkManually() {
         if isBusy || alert != nil { return }
         if case .installed = state {
-            alert = UpdateAlert(kind: .error(title: localized("アップデート"), message: localized("アプリの更新が完了しています。再起動してください。")))
+            alert = UpdateAlert(kind: .error(title: localized(.アップデート), message: localized(.アプリの更新が完了しています再起動してください)))
             return
         }
         let previous = state
@@ -199,7 +200,7 @@ public final class UpdateController: ObservableObject {
 
         if let errorMessage {
             hideNotificationsAfterFailedCheck()
-            alert = UpdateAlert(kind: .error(title: localized("アップデートを確認できませんでした"), message: errorMessage))
+            alert = UpdateAlert(kind: .error(title: localized(.アップデートを確認できませんでした), message: errorMessage))
         } else if available == nil {
             // 更新が無い場合はダイアログを出さず、ピルの一時表示とAboutの状態だけに留める。
             noUpdateVisible = true
@@ -215,6 +216,7 @@ public final class UpdateController: ObservableObject {
         notificationDismissed = false
         state = .installing(.downloading(received: 0, total: nil))
         let stream = appUpdater.installUpdates(info)
+        let fallbackMessage = localized(.アプリの更新処理が途中で終了しました)
         Task { [weak self] in
             var terminalReceived = false
             for await event in stream {
@@ -223,7 +225,7 @@ public final class UpdateController: ObservableObject {
                 if terminalReceived { break }
             }
             if !terminalReceived {
-                self?.finishAppInstall(.failed(self?.localized("アプリの更新処理が途中で終了しました。") ?? "アプリの更新処理が途中で終了しました。"))
+                self?.finishAppInstall(.failed(self?.localized(.アプリの更新処理が途中で終了しました) ?? fallbackMessage))
             }
         }
     }
@@ -248,11 +250,11 @@ public final class UpdateController: ObservableObject {
             state = .idle
             NSWorkspace.shared.activateFileViewerSelecting([app])
             alert = UpdateAlert(kind: .error(
-                title: localized("アップデート"),
-                message: localized("開発ビルドのため自動更新できません。Finderで表示したアプリを確認してください。")))
+                title: localized(.アップデート),
+                message: localized(.開発ビルドのため自動更新できませんFinderで表示したアプリを確認してください)))
         case let .failed(message):
             state = .failed(message)
-            alert = UpdateAlert(kind: .error(title: localized("インストールに失敗しました"), message: message))
+            alert = UpdateAlert(kind: .error(title: localized(.インストールに失敗しました), message: message))
         }
     }
 
@@ -272,13 +274,13 @@ public final class UpdateController: ObservableObject {
             let message: String
             do {
                 try appUpdater.restore(rollback)
-                message = localized("%@（旧アプリを復元しました）", error.localizedDescription)
+                message = localized(.（旧アプリを復元しました）(error.localizedDescription))
             } catch {
-                message = localized("%@（旧アプリの復元に失敗しました: %@）", error.localizedDescription, error.localizedDescription)
+                message = localized(.（旧アプリの復元に失敗しました）(error.localizedDescription, error.localizedDescription))
             }
             state = .failed(message)
             notificationDismissed = false
-            alert = UpdateAlert(kind: .error(title: localized("再起動できませんでした"), message: message))
+            alert = UpdateAlert(kind: .error(title: localized(.再起動できませんでした), message: message))
         }
     }
 

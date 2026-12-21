@@ -8,10 +8,10 @@ import WebKit
 /// WebView へ設定するユーザーエージェント。
 /// WKWebView の既定の表記には Version と Safari のトークンが無く、Google のログインで
 /// 埋め込みブラウザとみなされて拒否される。エンジンと一致する Safari の表記を使う。
-public let webViewUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"
+nonisolated public let webViewUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"
 
 /// ページへ注入するスクリプトとミュート適用スクリプト。
-public enum WebViewScripts {
+nonisolated public enum WebViewScripts {
     public static let activationMessage = "__tsv_activated"
     public static let faviconMessagePrefix = "__tsv_favicon:"
     public static let openTabMessagePrefix = "__tsv_open_tab:"

@@ -223,6 +223,7 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("locationVideoId"))
     }
 
+    @MainActor
     func testMenuLocalization() {
         let original = ContextMenuLocalizer.language
         defer { ContextMenuLocalizer.language = original }
@@ -253,15 +254,16 @@ final class DomainTests: XCTestCase {
 
     func testLocalizedStringEnglish() {
         let en = Locale(identifier: "en_US")
-        XCTAssertEqual(localizedString("設定", locale: en), "Settings")
-        XCTAssertEqual(localizedString("ダウンロード %lld%%", locale: en, args: 42), "Downloading 42%")
-        XCTAssertEqual(localizedString("設定", locale: Locale(identifier: "ja_JP")), "設定")
-        XCTAssertEqual(localizedString("並び替え", locale: en), "Sort")
-        XCTAssertEqual(localizedString("配信予定時間の昇順で並び替え", locale: en), "Sort by Scheduled Start Time (Ascending)")
-        XCTAssertEqual(localizedString("配信予定時間の降順で並び替え", locale: en), "Sort by Scheduled Start Time (Descending)")
-        XCTAssertEqual(localizedString("配信予定時間の昇順で並び替え", locale: Locale(identifier: "ja_JP")), "配信予定時間の昇順で並び替え")
+        XCTAssertEqual(localizedString(.設定, locale: en), "Settings")
+        XCTAssertEqual(localizedString(.ダウンロード(42), locale: en), "Downloading 42%")
+        XCTAssertEqual(localizedString(.設定, locale: Locale(identifier: "ja_JP")), "設定")
+        XCTAssertEqual(localizedString(.並び替え, locale: en), "Sort")
+        XCTAssertEqual(localizedString(.配信予定時間の昇順で並び替え, locale: en), "Sort by Scheduled Start Time (Ascending)")
+        XCTAssertEqual(localizedString(.配信予定時間の降順で並び替え, locale: en), "Sort by Scheduled Start Time (Descending)")
+        XCTAssertEqual(localizedString(.配信予定時間の昇順で並び替え, locale: Locale(identifier: "ja_JP")), "配信予定時間の昇順で並び替え")
     }
 
+    @MainActor
     func testMenuLocalizationEnglish() {
         let original = ContextMenuLocalizer.language
         defer { ContextMenuLocalizer.language = original }

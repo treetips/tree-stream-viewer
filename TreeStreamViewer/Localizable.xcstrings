@@ -2,6 +2,7 @@
   "sourceLanguage": "ja-JP",
   "strings": {
     "注意": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12,6 +13,7 @@
       }
     },
     "設定": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -22,6 +24,7 @@
       }
     },
     "URLからタブを一括追加": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -32,6 +35,7 @@
       }
     },
     "閉じる": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -42,6 +46,7 @@
       }
     },
     "戻る": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -52,6 +57,7 @@
       }
     },
     "進む": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -62,6 +68,7 @@
       }
     },
     "再読込": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -72,6 +79,7 @@
       }
     },
     "アドレスバー": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -82,6 +90,7 @@
       }
     },
     "音声ON": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -92,6 +101,7 @@
       }
     },
     "ミュート": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -102,6 +112,7 @@
       }
     },
     "ピン留め中は閉じられません": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -112,6 +123,7 @@
       }
     },
     "アップデートを確認中": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -122,6 +134,7 @@
       }
     },
     "インストールに失敗": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -132,6 +145,7 @@
       }
     },
     "再実行": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -142,6 +156,7 @@
       }
     },
     "アプリの更新が有ります": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -152,6 +167,7 @@
       }
     },
     "インストール": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -162,6 +178,7 @@
       }
     },
     "アップデートが完了しました": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -172,6 +189,7 @@
       }
     },
     "再起動": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -182,6 +200,7 @@
       }
     },
     "アップデートは有りません": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -192,6 +211,7 @@
       }
     },
     "URLを1行につき1つずつ入力してください（Cmd+Enterでも追加できます）": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -202,6 +222,7 @@
       }
     },
     "キャンセル": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -212,6 +233,7 @@
       }
     },
     "追加": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -222,6 +244,7 @@
       }
     },
     "https:// で始まるURLを1行に1件入力してください": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -232,6 +255,7 @@
       }
     },
     "ピン留め設定": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -242,6 +266,7 @@
       }
     },
     "Enterまたは追加ボタンでピン留めします。ピン留めはタブバーの左にアイコンだけ表示されます。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -252,6 +277,7 @@
       }
     },
     "ピン留めを解除": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -262,6 +288,7 @@
       }
     },
     "基本設定": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -272,6 +299,7 @@
       }
     },
     "外観モード": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -282,6 +310,7 @@
       }
     },
     "自動": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -292,6 +321,7 @@
       }
     },
     "ライト": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -302,6 +332,7 @@
       }
     },
     "ダーク": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -312,6 +343,7 @@
       }
     },
     "言語": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -322,6 +354,7 @@
       }
     },
     "表示言語を選択します。自動の場合はOSの言語設定に従います。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -332,6 +365,7 @@
       }
     },
     "文字の大きさ": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -342,6 +376,7 @@
       }
     },
     "タブの列数": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -352,6 +387,7 @@
       }
     },
     "%lld列": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -362,6 +398,7 @@
       }
     },
     "左の列から縦にタブが並び、この数だけ列が並びます。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -372,6 +409,7 @@
       }
     },
     "並びのプレビュー": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -382,6 +420,7 @@
       }
     },
     "小さい": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -392,6 +431,7 @@
       }
     },
     "標準": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -402,6 +442,7 @@
       }
     },
     "大きい": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -412,6 +453,7 @@
       }
     },
     "アプリケーション": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -422,6 +464,7 @@
       }
     },
     "バージョン": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -432,6 +475,7 @@
       }
     },
     "アップデート": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -442,6 +486,7 @@
       }
     },
     "アプリの更新を確認しています…": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -452,6 +497,7 @@
       }
     },
     "アプリは最新です。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -462,6 +508,7 @@
       }
     },
     "アプリの更新を確認できませんでした。%@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -472,6 +519,7 @@
       }
     },
     "インストールに失敗しました。%@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -482,6 +530,7 @@
       }
     },
     "アップデートを確認": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -492,6 +541,7 @@
       }
     },
     "アップデートが有ります": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -502,6 +552,7 @@
       }
     },
     "ファイル": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -512,6 +563,7 @@
       }
     },
     "タブを閉じる": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -522,6 +574,7 @@
       }
     },
     "前のタブ": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -532,6 +585,7 @@
       }
     },
     "次のタブ": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -542,6 +596,7 @@
       }
     },
     "日本語 (ja-JP)": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -552,6 +607,7 @@
       }
     },
     "英語 (en-US)": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -562,6 +618,7 @@
       }
     },
     "アプリ: v%@ → v%@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -572,6 +629,7 @@
       }
     },
     "現在のアプリバージョンは v%@ です。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -582,6 +640,7 @@
       }
     },
     "アプリを v%@ にアップデートできます。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -592,6 +651,7 @@
       }
     },
     "アプリをインストール中: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -602,6 +662,7 @@
       }
     },
     "ダウンロード %lld%%": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -612,6 +673,7 @@
       }
     },
     "ダウンロード中": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -622,6 +684,7 @@
       }
     },
     "ダウンロードを検証中": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -632,6 +695,7 @@
       }
     },
     "展開中": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -642,6 +706,7 @@
       }
     },
     "アプリを配置中": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -652,6 +717,7 @@
       }
     },
     "アプリの更新が完了しています。再起動してください。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -662,6 +728,7 @@
       }
     },
     "アップデートを確認できませんでした": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -672,6 +739,7 @@
       }
     },
     "アプリの更新処理が途中で終了しました。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -682,6 +750,7 @@
       }
     },
     "開発ビルドのため自動更新できません。Finderで表示したアプリを確認してください。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -692,6 +761,7 @@
       }
     },
     "インストールに失敗しました": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -702,6 +772,7 @@
       }
     },
     "%@（旧アプリを復元しました）": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -712,6 +783,7 @@
       }
     },
     "%@（旧アプリの復元に失敗しました: %@）": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -722,6 +794,7 @@
       }
     },
     "再起動できませんでした": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -732,6 +805,7 @@
       }
     },
     "アプリの更新が完了しました。再起動すると適用されます。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -742,6 +816,7 @@
       }
     },
     "URLを入力してください": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -752,6 +827,7 @@
       }
     },
     "URLに空白は含められません": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -762,6 +838,7 @@
       }
     },
     "URLを読み取れませんでした": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -772,6 +849,7 @@
       }
     },
     "https のURLのみ開けます": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -782,6 +860,7 @@
       }
     },
     "既にピン留めされています": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -792,6 +871,7 @@
       }
     },
     "更新情報のバージョン（%@）を読み取れませんでした。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -802,6 +882,7 @@
       }
     },
     "現在のアプリバージョン（%@）を読み取れませんでした。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -812,6 +893,7 @@
       }
     },
     "更新情報のURLが不正です。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -822,6 +904,7 @@
       }
     },
     "更新情報を取得できませんでした（%@）: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -832,6 +915,7 @@
       }
     },
     "更新情報が HTTP %lld を返しました（%@）。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -842,6 +926,7 @@
       }
     },
     "更新情報が大きすぎます。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -852,6 +937,7 @@
       }
     },
     "更新情報の形式が正しくありません: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -862,6 +948,7 @@
       }
     },
     "更新情報のバージョン（%@）が不正です。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -872,6 +959,7 @@
       }
     },
     "更新情報の配布元が https ではありません。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -882,6 +970,7 @@
       }
     },
     "更新情報のチェックサムが不正です。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -892,6 +981,7 @@
       }
     },
     "更新用の一時ディレクトリを作成できません: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -902,6 +992,7 @@
       }
     },
     "更新ZIPのチェックサムが一致しません。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -912,6 +1003,7 @@
       }
     },
     "更新ZIPの展開先を作成できません: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -922,6 +1014,7 @@
       }
     },
     "更新ZIPにアプリケーションバンドルが含まれていません。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -932,6 +1025,7 @@
       }
     },
     "更新ZIPのURLが不正です: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -942,6 +1036,7 @@
       }
     },
     "更新ZIPをダウンロードできませんでした（%lld回再試行）: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -952,6 +1047,7 @@
       }
     },
     "更新ZIPの配布元が HTTP %lld を返しました（%@）": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -962,6 +1058,7 @@
       }
     },
     "更新ZIPを保存できません: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -972,6 +1069,7 @@
       }
     },
     "%@ を実行できません: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -982,6 +1080,7 @@
       }
     },
     "%@ が終了コード %lld で終了しました%@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -992,6 +1091,7 @@
       }
     },
     "新しいアプリの署名を検証できません: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1002,6 +1102,7 @@
       }
     },
     "新しいアプリを配置できません: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1012,6 +1113,7 @@
       }
     },
     "%@（新しいアプリの配置も復元できませんでした: %@）": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1022,6 +1124,7 @@
       }
     },
     "配置先の復元: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1032,6 +1135,7 @@
       }
     },
     "旧アプリの削除: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1042,6 +1146,7 @@
       }
     },
     "旧アプリの復元: %@（バックアップ: %@）": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1052,6 +1157,7 @@
       }
     },
     "現在のアプリを退避できません（管理者権限が必要な場合があります）: %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1062,6 +1168,7 @@
       }
     },
     "新しいアプリを配置できません: %@（旧アプリの復元にも失敗しました。バックアップ: %@: %@）": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1072,6 +1179,7 @@
       }
     },
     "更新ZIPを開けませんでした。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1082,6 +1190,7 @@
       }
     },
     "タブを追加できませんでした": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1092,6 +1201,7 @@
       }
     },
     "新しいアプリのバンドルIDが一致しません。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1102,6 +1212,7 @@
       }
     },
     "ダウンロード": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1112,6 +1223,7 @@
       }
     },
     "今すぐ再起動": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1122,6 +1234,7 @@
       }
     },
     "アップデートをダウンロード中": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1132,6 +1245,7 @@
       }
     },
     "ホバー時に動画を再生": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1142,6 +1256,7 @@
       }
     },
     "ホバー時に音声を再生": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1152,6 +1267,7 @@
       }
     },
     "ウィンドウの境界線を表示": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1162,6 +1278,7 @@
       }
     },
     "開発版": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1172,6 +1289,7 @@
       }
     },
     "ユーザーCSS": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1182,6 +1300,7 @@
       }
     },
     "名前": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1192,6 +1311,7 @@
       }
     },
     "対象URL（正規表現）": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1202,6 +1322,7 @@
       }
     },
     "正規表現が不正です": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1212,6 +1333,7 @@
       }
     },
     "削除": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1222,6 +1344,7 @@
       }
     },
     "ユーザーCSSはまだありません": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1232,6 +1355,7 @@
       }
     },
     "ページ内を検索": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1242,6 +1366,7 @@
       }
     },
     "一致なし": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1252,6 +1377,7 @@
       }
     },
     "前の一致": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1262,6 +1388,7 @@
       }
     },
     "次の一致": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1272,6 +1399,7 @@
       }
     },
     "検索を閉じる": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1282,6 +1410,7 @@
       }
     },
     "並び替え": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1292,6 +1421,7 @@
       }
     },
     "配信予定時間の昇順で並び替え": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1302,6 +1432,7 @@
       }
     },
     "配信予定時間の降順で並び替え": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1312,6 +1443,7 @@
       }
     },
     "サブタブを配信予定時間順に並び替える": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1322,6 +1454,7 @@
       }
     },
     "%lld件の開始時刻を取得できませんでした。取得できたタブのみを並び替えています。": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {

@@ -2,7 +2,7 @@
 
 import Foundation
 
-public enum AppInfo {
+nonisolated public enum AppInfo {
     public static let name = "TreeStreamViewer"
     /// バンドルID。更新で配置する新しいアプリの検証に使う。
     public static let bundleID = "com.treetips.tree-stream-viewer"

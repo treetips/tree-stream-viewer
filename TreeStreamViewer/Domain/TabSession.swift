@@ -3,7 +3,7 @@
 import Foundation
 
 /// 前回開いていたタブの情報。ピン留めタブは設定側で保持するため、ここにはサブタブのみを置く。
-public struct TabSession: Codable, Equatable {
+nonisolated public struct TabSession: Codable, Equatable {
     /// サブタブのURL（表示順）。
     public var subtabURLs: [String]
     /// アクティブだったタブの位置（ピン留め＋サブタブの通し順のインデックス）。なしは -1。

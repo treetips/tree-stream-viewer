@@ -3,7 +3,7 @@
 import Foundation
 
 /// 設定JSONのパスを持つ保管実装。
-public final class JsonSettingsStore: SettingsStore {
+nonisolated public final class JsonSettingsStore: SettingsStore {
     public let path: URL
 
     public init(path: URL) {

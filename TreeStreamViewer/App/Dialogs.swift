@@ -13,8 +13,8 @@ public struct AddTabDialog: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("URLからタブを一括追加").font(.headline)
-            Text("URLを1行につき1つずつ入力してください（Cmd+Enterでも追加できます）")
+            Text(.urlからタブを一括追加).font(.headline)
+            Text(.urlを1行につき1つずつ入力してください（CmdEnterでも追加できます）)
                 .font(.callout)
             TextEditor(text: $text)
                 .font(.body.monospaced())
@@ -23,7 +23,7 @@ public struct AddTabDialog: View {
                 .focused($focused)
             HStack {
                 Button { dismiss() } label: {
-                    Text("キャンセル").frame(width: 140)
+                    Text(.キャンセル).frame(width: 140)
                 }
                 Spacer()
                 Button {
@@ -32,16 +32,16 @@ public struct AddTabDialog: View {
                         .filter { !$0.isEmpty }
                         .contains { if case .success = normalizeUserURL($0) { return true } else { return false } }
                     if !hasValid {
-                        viewModel.warningMessage = viewModel.localized("https:// で始まるURLを1行に1件入力してください")
+                        viewModel.warningMessage = viewModel.localized(.httpsで始まるUrlを1行に1件入力してください)
                         return
                     }
                     guard viewModel.addTabsFromText(text) else {
-                        viewModel.warningMessage = viewModel.localized("タブを追加できませんでした")
+                        viewModel.warningMessage = viewModel.localized(.タブを追加できませんでした)
                         return
                     }
                     dismiss()
                 } label: {
-                    Text("追加").frame(width: 140)
+                    Text(.追加).frame(width: 140)
                 }
                 .keyboardShortcut(.return, modifiers: .command)
                 .buttonStyle(.borderedProminent)
@@ -113,7 +113,7 @@ public struct SettingsDialog: View {
                 }
                 HStack {
                     Spacer()
-                    Button("閉じる") { dismiss() }
+                    Button(.閉じる) { dismiss() }
                         .keyboardShortcut(.defaultAction)
                 }
                 .padding(12)
@@ -124,12 +124,12 @@ public struct SettingsDialog: View {
         .frame(width: 720, height: 540)
     }
 
-    private var tabTitle: LocalizedStringKey {
+    private var tabTitle: LocalizedStringResource {
         switch viewModel.settingsSelectedTab {
-        case 1: return "ピン留め設定"
+        case 1: return .ピン留め設定
         case 2: return "About"
-        case 3: return "ユーザーCSS"
-        default: return "基本設定"
+        case 3: return .ユーザーCss
+        default: return .基本設定
         }
     }
 
@@ -161,11 +161,11 @@ public struct SettingsDialog: View {
             .padding(.top, 8)
             .padding(.bottom, 12)
 
-            sidebarItem(title: "基本設定", systemImage: "gearshape",
+            sidebarItem(title: .基本設定, systemImage: "gearshape",
                         iconColor: Color(red: 0.56, green: 0.56, blue: 0.58), tab: 0)
-            sidebarItem(title: "ピン留め設定", systemImage: "pin.fill",
+            sidebarItem(title: .ピン留め設定, systemImage: "pin.fill",
                         iconColor: Color(red: 0.04, green: 0.52, blue: 1.0), tab: 1)
-            sidebarItem(title: "ユーザーCSS", systemImage: "paintbrush.fill",
+            sidebarItem(title: .ユーザーCss, systemImage: "paintbrush.fill",
                         iconColor: Color(red: 0.95, green: 0.55, blue: 0.15), tab: 3)
             Spacer()
             sidebarItem(title: "About", systemImage: "info.circle",
@@ -176,7 +176,7 @@ public struct SettingsDialog: View {
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    private func sidebarItem(title: LocalizedStringKey, systemImage: String, iconColor: Color, tab: Int) -> some View {
+    private func sidebarItem(title: LocalizedStringResource, systemImage: String, iconColor: Color, tab: Int) -> some View {
         let selected = viewModel.settingsSelectedTab == tab
         return Button {
             viewModel.settingsSelectedTab = tab
@@ -200,7 +200,7 @@ public struct SettingsDialog: View {
         .buttonStyle(.plain)
     }
 
-    private func settingsRow<Content: View>(label: LocalizedStringKey, @ViewBuilder control: () -> Content) -> some View {
+    private func settingsRow<Content: View>(label: LocalizedStringResource, @ViewBuilder control: () -> Content) -> some View {
         HStack(spacing: 12) {
             Text(label).font(.callout)
             Spacer()
@@ -214,18 +214,18 @@ public struct SettingsDialog: View {
         VStack(alignment: .leading, spacing: 12) {
             liquidGlassCard {
                 VStack(alignment: .leading, spacing: 0) {
-                    settingsRow(label: "外観モード") {
+                    settingsRow(label: .外観モード) {
                         Picker("", selection: Binding(get: { viewModel.appearanceIndex }, set: { viewModel.appearanceIndex = $0 })) {
-                            Text("自動").tag(0)
-                            Text("ライト").tag(1)
-                            Text("ダーク").tag(2)
+                            Text(.自動).tag(0)
+                            Text(.ライト).tag(1)
+                            Text(.ダーク).tag(2)
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
                         .frame(width: 200)
                     }
                     Divider().padding(.horizontal, 16)
-                    settingsRow(label: "言語") {
+                    settingsRow(label: .言語) {
                         Picker("", selection: Binding(get: { viewModel.languageIndex }, set: { viewModel.languageIndex = $0 })) {
                             ForEach(Array(languageOptions.enumerated()), id: \.offset) { index, _ in
                                 Text(viewModel.languageOptionLabel(index)).tag(index)
@@ -234,21 +234,21 @@ public struct SettingsDialog: View {
                         .labelsHidden()
                         .frame(width: 190)
                         Image(systemName: "info.circle")
-                            .help("表示言語を選択します。自動の場合はOSの言語設定に従います。")
+                            .help(.表示言語を選択します自動の場合はOsの言語設定に従います)
                     }
                     Divider().padding(.horizontal, 16)
-                    settingsRow(label: "文字の大きさ") {
+                    settingsRow(label: .文字の大きさ) {
                         Picker("", selection: Binding(get: { viewModel.fontSizeIndex }, set: { viewModel.fontSizeIndex = $0 })) {
-                            Text("小さい").tag(0)
-                            Text("標準").tag(1)
-                            Text("大きい").tag(2)
+                            Text(.小さい).tag(0)
+                            Text(.標準).tag(1)
+                            Text(.大きい).tag(2)
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
                         .frame(width: 200)
                     }
                     Divider().padding(.horizontal, 16)
-                    settingsRow(label: "ウィンドウの境界線を表示") {
+                    settingsRow(label: .ウィンドウの境界線を表示) {
                         Toggle("", isOn: Binding(get: { viewModel.windowBorderEnabled }, set: { viewModel.windowBorderEnabled = $0 }))
                             .labelsHidden()
                             .toggleStyle(.switch)
@@ -257,21 +257,21 @@ public struct SettingsDialog: View {
             }
             liquidGlassCard {
                 VStack(alignment: .leading, spacing: 0) {
-                    settingsRow(label: "タブの列数") {
+                    settingsRow(label: .タブの列数) {
                         HStack(spacing: 8) {
                             Slider(value: Binding(
                                 get: { Double(viewModel.subtabColumns) },
                                 set: { viewModel.subtabColumns = Int($0.rounded()) }
                             ), in: Double(subtabColumnRange.lowerBound)...Double(subtabColumnRange.upperBound), step: 1)
                             .frame(width: 180)
-                            Text("\(viewModel.subtabColumns)列")
+                            Text(.列(viewModel.subtabColumns))
                                 .frame(width: 48, alignment: .trailing)
                             Image(systemName: "info.circle")
-                                .help("左の列から縦にタブが並び、この数だけ列が並びます。")
+                                .help(.左の列から縦にタブが並びこの数だけ列が並びます)
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("並びのプレビュー")
+                        Text(.並びのプレビュー)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         TabLayoutPreview(columns: viewModel.subtabColumns)
@@ -282,12 +282,12 @@ public struct SettingsDialog: View {
             }
             liquidGlassCard {
                 VStack(alignment: .leading, spacing: 0) {
-                    settingsRow(label: "ホバー時に動画を再生") {
+                    settingsRow(label: .ホバー時に動画を再生) {
                         Toggle("", isOn: Binding(get: { viewModel.hoverPreviewEnabled }, set: { viewModel.hoverPreviewEnabled = $0 }))
                             .labelsHidden()
                             .toggleStyle(.switch)
                     }
-                    settingsRow(label: "ホバー時に音声を再生") {
+                    settingsRow(label: .ホバー時に音声を再生) {
                         Toggle("", isOn: Binding(get: { viewModel.hoverPreviewAudioEnabled }, set: { viewModel.hoverPreviewAudioEnabled = $0 }))
                             .labelsHidden()
                             .toggleStyle(.switch)
@@ -305,11 +305,11 @@ public struct SettingsDialog: View {
                     TextField("https://www.youtube.com/feed/subscriptions", text: $pinnedURLText)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { submitPinned() }
-                    Button("追加") { submitPinned() }
+                    Button(.追加) { submitPinned() }
                         .buttonStyle(.borderedProminent)
                 }
                 .padding(12)
-                Text("Enterまたは追加ボタンでピン留めします。ピン留めはタブバーの左にアイコンだけ表示されます。")
+                Text(.enterまたは追加ボタンでピン留めしますピン留めはタブバーの左にアイコンだけ表示されます)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 12)
@@ -327,7 +327,7 @@ public struct SettingsDialog: View {
                                 Image(systemName: "xmark")
                             }
                             .buttonStyle(.borderless)
-                            .help("ピン留めを解除")
+                            .help(.ピン留めを解除)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
@@ -344,11 +344,11 @@ public struct SettingsDialog: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Spacer()
-                Button("追加") { viewModel.addUserCSSStyle() }
+                Button(.追加) { viewModel.addUserCSSStyle() }
                     .buttonStyle(.borderedProminent)
             }
             if viewModel.userCSSStyles.isEmpty {
-                Text("ユーザーCSSはまだありません")
+                Text(.ユーザーCssはまだありません)
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -362,16 +362,18 @@ public struct SettingsDialog: View {
                             Toggle("", isOn: binding.enabled)
                                 .labelsHidden()
                                 .toggleStyle(.switch)
-                            TextField("名前", text: binding.name)
+                            TextField("", text: binding.name, prompt: Text(.名前))
                                 .textFieldStyle(.roundedBorder)
-                            Button("削除") { viewModel.removeUserCSSStyle(id: style.id) }
+                                .accessibilityLabel(Text(.名前))
+                            Button(.削除) { viewModel.removeUserCSSStyle(id: style.id) }
                                 .foregroundStyle(.red)
                         }
-                        TextField("対象URL（正規表現）", text: binding.urlRegex)
+                        TextField("", text: binding.urlRegex, prompt: Text(.対象Url（正規表現）))
                             .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel(Text(.対象Url（正規表現）))
                             .font(.system(.body, design: .monospaced))
                         if !style.isValidRegex {
-                            Text("正規表現が不正です")
+                            Text(.正規表現が不正です)
                                 .font(.caption)
                                 .foregroundStyle(.red)
                         }
@@ -394,10 +396,10 @@ public struct SettingsDialog: View {
             case .success:
                 pinnedURLText = ""
             case let .failure(error):
-                viewModel.warningMessage = viewModel.localized(error.messageKey)
+                viewModel.warningMessage = viewModel.localized(error.message)
             }
         case let .failure(error):
-            viewModel.warningMessage = viewModel.localized(error.messageKey)
+            viewModel.warningMessage = viewModel.localized(error.message)
         }
     }
 }
@@ -409,7 +411,7 @@ public struct AboutContent: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            section(title: "アプリケーション") {
+            section(title: .アプリケーション) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
                         Image("TreeIcon")
@@ -418,7 +420,7 @@ public struct AboutContent: View {
                             .frame(width: 50, height: 50)
                         Text("TreeStreamViewer").font(.title3.weight(.semibold))
                     }
-                    infoRow(label: "バージョン", value: AppInfo.version)
+                    infoRow(label: .バージョン, value: AppInfo.version)
                     HStack(spacing: 12) {
                         Text("GitHub").frame(width: 112, alignment: .leading)
                         Link(AppInfo.repositoryURL, destination: URL(string: AppInfo.repositoryURL)!)
@@ -427,7 +429,7 @@ public struct AboutContent: View {
                 }
             }
 
-            section(title: "アップデート") {
+            section(title: .アップデート) {
                 VStack(alignment: .leading, spacing: 12) {
                     if let message = updateAlertText {
                         HStack(alignment: .top, spacing: 8) {
@@ -445,7 +447,7 @@ public struct AboutContent: View {
         }
     }
 
-    private func section<Content: View>(title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(title: LocalizedStringResource, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.callout.weight(.semibold))
             liquidGlassCard {
@@ -456,7 +458,7 @@ public struct AboutContent: View {
         }
     }
 
-    private func infoRow(label: LocalizedStringKey, value: String) -> some View {
+    private func infoRow(label: LocalizedStringResource, value: String) -> some View {
         HStack(spacing: 12) {
             Text(label).frame(width: 112, alignment: .leading)
             Text(value)
@@ -465,13 +467,13 @@ public struct AboutContent: View {
     private var updateAlertText: String? {
         switch viewModel.updateController.state {
         case .idle: return nil
-        case .checking: return viewModel.localized("アプリの更新を確認しています…")
-        case .upToDate: return viewModel.localized("アプリは最新です。")
-        case let .checkFailed(message): return viewModel.localized("アプリの更新を確認できませんでした。%@", message)
-        case let .available(info): return viewModel.localized("アプリを v%@ にアップデートできます。", info.version)
-        case let .installing(phase): return viewModel.localized("アプリをインストール中: %@", phase.label(locale: viewModel.locale))
-        case .installed: return viewModel.localized("アプリの更新が完了しました。再起動すると適用されます。")
-        case let .failed(message): return viewModel.localized("アプリのインストールに失敗しました。%@", message)
+        case .checking: return viewModel.localized(.アプリの更新を確認しています)
+        case .upToDate: return viewModel.localized(.アプリは最新です)
+        case let .checkFailed(message): return viewModel.localized(.アプリの更新を確認できませんでした(message))
+        case let .available(info): return viewModel.localized(.アプリをVにアップデートできます(info.version))
+        case let .installing(phase): return viewModel.localized(.アプリをインストール中(phase.label(locale: viewModel.locale)))
+        case .installed: return viewModel.localized(.アプリの更新が完了しました再起動すると適用されます)
+        case let .failed(message): return viewModel.localized(.インストールに失敗しました(message))
         }
     }
 
@@ -499,14 +501,14 @@ public struct AboutContent: View {
         let busy = controller.isBusy
         switch controller.state {
         case .available:
-            Button("インストール") {
+            Button(.インストール) {
                 viewModel.installUpdate()
             }
             .buttonStyle(.borderedProminent)
             .disabled(busy)
             .frame(maxWidth: .infinity)
         case .installed:
-            Button("再起動") {
+            Button(.再起動) {
                 controller.relaunch()
             }
             .buttonStyle(.borderedProminent)
@@ -514,7 +516,7 @@ public struct AboutContent: View {
             .disabled(busy)
             .frame(maxWidth: .infinity)
         case .failed:
-            Button("再実行") {
+            Button(.再実行) {
                 viewModel.retryUpdate()
             }
             .disabled(busy)
@@ -525,7 +527,7 @@ public struct AboutContent: View {
             } label: {
                 HStack {
                     if controller.isChecking { ProgressView().controlSize(.small) }
-                    Text("アップデートを確認")
+                    Text(.アップデートを確認)
                 }
                 .frame(maxWidth: .infinity)
             }

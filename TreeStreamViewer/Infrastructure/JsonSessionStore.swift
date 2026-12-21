@@ -3,7 +3,7 @@
 import Foundation
 
 /// セッションJSONのパスを持つ保管実装。
-public final class JsonSessionStore: SessionStore {
+nonisolated public final class JsonSessionStore: SessionStore {
     public let path: URL
 
     public init(path: URL) {
