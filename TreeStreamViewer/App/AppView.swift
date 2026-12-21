@@ -170,7 +170,6 @@ public struct AppView: View {
                 WindowDragRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: 24)
                 updatePill
-                toolbarColumnSlider
                 iconButton(systemImage: "gearshape", help: .設定) { viewModel.openSettings(tab: 0) }
                 iconButton(systemImage: "info.circle", help: "About") { viewModel.openSettings(tab: 2) }
             }
@@ -180,9 +179,23 @@ public struct AppView: View {
 
             if !viewModel.subtabs.isEmpty {
                 HStack(spacing: 4) {
-                    subtabChips
+                    // チップ列の幅を残りの領域に抑え、増えても右端の操作要素を押し出さない。
+                    ScrollViewReader { proxy in
+                        GeometryReader { geometry in
+                            ScrollView(.horizontal) {
+                                subtabChips
+                            }
+                            .scrollIndicators(.hidden)
+                            .onAppear { scheduleActiveSubtabScroll(proxy) }
+                            .onChange(of: viewModel.activePaneID) { _, _ in scheduleActiveSubtabScroll(proxy) }
+                            .onChange(of: viewModel.subtabs) { _, _ in scheduleActiveSubtabScroll(proxy) }
+                            .onChange(of: geometry.size.width) { _, _ in scheduleActiveSubtabScroll(proxy) }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 24)
+                    }
                     iconButton(systemImage: "plus", help: .urlからタブを一括追加) { viewModel.showingAddTabDialog = true }
-                    Spacer(minLength: 0)
+                    subtabColumnSlider
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -322,6 +335,16 @@ public struct AppView: View {
                 RoundedRectangle(cornerRadius: 1).fill(Color.accentColor).frame(width: 2, height: 24)
             }
         }
+        .id(pane.id)
+    }
+
+    /// レイアウト適用後に、表示範囲外へ隠れたアクティブタブだけをスクロールで戻す。
+    /// anchor を指定しないため、すでに見えているチップは動かさない。
+    private func scheduleActiveSubtabScroll(_ proxy: ScrollViewProxy) {
+        DispatchQueue.main.async {
+            guard let id = viewModel.activePaneID, viewModel.subtabs.contains(id) else { return }
+            proxy.scrollTo(id, anchor: nil)
+        }
     }
 
     private func addTabButton(compact: Bool, id: String) -> some View {
@@ -427,8 +450,8 @@ public struct AppView: View {
         }
     }
 
-    /// ツールバー右端の設定アイコンの左に置くタブの列数スライダー。
-    private var toolbarColumnSlider: some View {
+    /// サブタブ行の右端に置くタブの列数スライダー。
+    private var subtabColumnSlider: some View {
         HStack(spacing: 4) {
             Image(systemName: "square.grid.3x3")
                 .font(.system(size: 11))
