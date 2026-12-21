@@ -5,6 +5,13 @@ import Combine
 import Foundation
 import WebKit
 
+/// 購読フィードから配信候補を取得できなかった理由。
+nonisolated public enum YouTubeStreamsFetchError: Error, Equatable, Sendable {
+    case unavailable
+    case notSignedIn
+    case requestFailed
+}
+
 /// WebView を持つペイン。ツールバーは共通のものがアクティブタブに対して働く。
 @MainActor
 public final class TabPane: ObservableObject, Identifiable {
@@ -216,6 +223,53 @@ public final class TabPane: ObservableObject, Identifiable {
             expectedVideoID: extracted.locationVideoID ?? expectedVideoID,
             startTimestamp: extracted.startTimestamp,
             scheduledStartEpoch: extracted.epoch)
+    }
+
+    /// ログイン中のYouTubeセッションで購読フィードからライブ配信と配信予定を取得する。
+    /// 画面のHTMLではなくYouTubeのJSONを読むため、ページの見た目が変わっても影響を受けにくい。
+    public func fetchYouTubeSubscriptionStreams() async -> Result<[YouTubeStreamCandidate], YouTubeStreamsFetchError> {
+        guard let webView else { return .failure(.unavailable) }
+        let outcome: (streams: [YouTubeStreamCandidate], errorCode: String?) = await withCheckedContinuation { continuation in
+            webView.callAsyncJavaScript(
+                WebViewScripts.youtubeSubscriptionStreamsScript,
+                arguments: [:],
+                in: nil,
+                in: .page
+            ) { result in
+                switch result {
+                case .failure:
+                    continuation.resume(returning: ([], "requestFailed"))
+                case let .success(value):
+                    guard let dict = value as? [String: Any] else {
+                        continuation.resume(returning: ([], "requestFailed"))
+                        return
+                    }
+                    if let errorCode = dict["error"] as? String {
+                        continuation.resume(returning: ([], errorCode))
+                        return
+                    }
+                    let rawStreams = dict["streams"] as? [[String: Any]] ?? []
+                    let streams = rawStreams.compactMap { item -> YouTubeStreamCandidate? in
+                        guard let videoID = item["videoId"] as? String, !videoID.isEmpty else { return nil }
+                        let title = item["title"] as? String ?? videoID
+                        let isLive = (item["isLive"] as? NSNumber)?.boolValue ?? false
+                        let startEpoch = (item["startEpoch"] as? NSNumber)?.doubleValue
+                        let startTimestamp = item["startTimestamp"] as? String
+                        return YouTubeStreamCandidate(videoID: videoID, title: title, isLive: isLive,
+                                                      startEpoch: startEpoch, startTimestamp: startTimestamp)
+                    }
+                    continuation.resume(returning: (streams, nil))
+                }
+            }
+        }
+        if let errorCode = outcome.errorCode {
+            switch errorCode {
+            case "notSignedIn": return .failure(.notSignedIn)
+            case "unavailable": return .failure(.unavailable)
+            default: return .failure(.requestFailed)
+            }
+        }
+        return .success(outcome.streams)
     }
 
     public func goBack() { _ = webView?.goBack() }

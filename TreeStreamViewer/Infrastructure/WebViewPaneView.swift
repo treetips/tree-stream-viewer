@@ -165,6 +165,263 @@ nonisolated public enum WebViewScripts {
     })()
     """
 
+    /// 購読フィードからライブ配信と配信予定を取得する。
+    /// 画面のHTMLやDOMには依存せず、YouTubeがページ内で使うInnerTube（`/youtubei/v1/browse`）の
+    /// JSONを読み取り、`videoId` とライブ・配信予定の印を持つ要素を汎用的に探す。
+    /// ログイン中のみ購読フィードを取得できるため、`SAPISID` から認証ヘッダを作る。
+    /// 返り値は `{ streams: [{ videoId, title, isLive, startEpoch, startTimestamp }], error }`。
+    public static let youtubeSubscriptionStreamsScript = """
+    const __tsvPayload = await (async () => {
+      const result = { streams: [], error: null };
+      try {
+        const cfg = window.ytcfg;
+        if (!cfg || typeof cfg.get !== 'function') { result.error = 'unavailable'; return result; }
+        const cookie = document.cookie.match(/(?:^|;\\s*)(?:SAPISID|__Secure-1PAPISID|__Secure-3PAPISID)=([^;]+)/);
+        if (!cookie) { result.error = 'notSignedIn'; return result; }
+        const timestamp = Math.floor(Date.now() / 1000);
+        const origin = location.origin;
+        const source = new TextEncoder().encode(timestamp + ' ' + decodeURIComponent(cookie[1]) + ' ' + origin);
+        const digest = await crypto.subtle.digest('SHA-1', source);
+        const hash = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        const apiKey = cfg.get('INNERTUBE_API_KEY') || '';
+        const clientName = String(cfg.get('INNERTUBE_CONTEXT_CLIENT_NAME') || 1);
+        const clientVersion = cfg.get('INNERTUBE_CLIENT_VERSION') || '';
+        const context = cfg.get('INNERTUBE_CONTEXT') || { client: { clientName: 'WEB', clientVersion } };
+        const visitorData = cfg.get('VISITOR_DATA') || '';
+        const endpoint = '/youtubei/v1/browse?prettyPrint=false' + (apiKey ? '&key=' + encodeURIComponent(apiKey) : '');
+        const headers = {
+          'Content-Type': 'application/json',
+          'X-Youtube-Client-Name': clientName,
+          'X-Youtube-Client-Version': clientVersion,
+          'X-Origin': origin,
+          'Authorization': 'SAPISIDHASH ' + timestamp + '_' + hash,
+          'X-Goog-AuthUser': String(cfg.get('SESSION_INDEX') || 0)
+        };
+        if (visitorData) headers['X-Goog-Visitor-Id'] = visitorData;
+        const request = async (body) => {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            credentials: 'include',
+            headers,
+            body: JSON.stringify(Object.assign({ context }, body))
+          });
+          if (!response.ok) throw new Error(response.status === 401 ? 'notSignedIn' : 'requestFailed');
+          return response.json();
+        };
+        const textOf = (value) => {
+          if (!value) return '';
+          if (typeof value === 'string') return value;
+          if (typeof value.content === 'string') return value.content;
+          if (typeof value.simpleText === 'string') return value.simpleText;
+          if (Array.isArray(value.runs)) return value.runs.map((r) => r && typeof r.text === 'string' ? r.text : '').join('');
+          return '';
+        };
+        // badges・thumbnailOverlays・メタデータのバッジ表示など、形が異なってもライブ・予定の印を拾う。
+        const badgeLabels = (root) => {
+          const labels = [];
+          const push = (value) => { const text = textOf(value); if (text) labels.push(text); };
+          const visited = new Set();
+          const scan = (node, depth) => {
+            if (!node || typeof node !== 'object' || depth > 10 || visited.has(node)) return;
+            visited.add(node);
+            if (Array.isArray(node)) {
+              for (const child of node) scan(child, depth + 1);
+              return;
+            }
+            const timeStatus = node.thumbnailOverlayTimeStatusRenderer;
+            if (timeStatus) { push(timeStatus.text); push(timeStatus.style); }
+            const metadataBadge = node.metadataBadgeRenderer;
+            if (metadataBadge) {
+              push(metadataBadge.label);
+              push(metadataBadge.style);
+              if (metadataBadge.icon) push(metadataBadge.icon.iconType);
+            }
+            const thumbnailBadge = node.thumbnailBadgeViewModel;
+            if (thumbnailBadge) { push(thumbnailBadge.text); push(thumbnailBadge.badgeStyle); }
+            const badgeRenderer = node.badgeRenderer;
+            if (badgeRenderer) { push(badgeRenderer.label); push(badgeRenderer.style); }
+            for (const key in node) {
+              const child = node[key];
+              if (child && typeof child === 'object') scan(child, depth + 1);
+            }
+          };
+          scan(root, 0);
+          return labels;
+        };
+        const labelKinds = (labels) => {
+          const text = labels.map((label) => String(label).toLowerCase()).join(' ');
+          return {
+            live: text.includes('live') || text.includes('ライブ'),
+            upcoming: text.includes('upcoming') || text.includes('配信予定') || text.includes('予定')
+          };
+        };
+        // 配信予定の一覧には開始時刻が構造化されておらず、メタデータの表示文字列（例: 2026/12/22 21:00 に公開予定）だけを持つ。
+        const parseScheduledEpoch = (text) => {
+          if (!text) return null;
+          let match = text.match(/(\\d{4})\\/(\\d{1,2})\\/(\\d{1,2})\\s+(\\d{1,2}):(\\d{2})/);
+          if (!match) match = text.match(/(\\d{4})年\\s*(\\d{1,2})月\\s*(\\d{1,2})日\\s*(\\d{1,2}):(\\d{2})/);
+          if (match) {
+            const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), 0, 0);
+            const epoch = date.getTime();
+            return Number.isFinite(epoch) && epoch > 0 ? Math.floor(epoch / 1000) : null;
+          }
+          const cleaned = text.replace(/に公開予定|に配信予定|公開予定|配信予定|Scheduled for|Premieres/gi, ' ').trim();
+          const parsed = Date.parse(cleaned);
+          return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed / 1000) : null;
+        };
+        const metadataTexts = (node) => {
+          const texts = [];
+          const lockup = node.metadata && node.metadata.lockupMetadataViewModel;
+          const view = lockup && lockup.metadata && lockup.metadata.contentMetadataViewModel;
+          if (!view) return texts;
+          for (const row of view.metadataRows || []) {
+            for (const part of row.metadataParts || []) {
+              const text = textOf(part && part.text);
+              if (text) texts.push(text);
+            }
+          }
+          return texts;
+        };
+        const videoIdOf = (node) => {
+          if (typeof node.videoId === 'string' && node.videoId) return node.videoId;
+          // 新しい一覧の lockupViewModel は contentId に動画IDを持つ。
+          if (typeof node.contentId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(node.contentId)) {
+            if (node.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO' ||
+                node.rendererContext ||
+                (node.metadata && node.metadata.lockupMetadataViewModel)) {
+              return node.contentId;
+            }
+          }
+          return '';
+        };
+        const titleOf = (node) => {
+          const direct = textOf(node.title) || textOf(node.headline);
+          if (direct) return direct;
+          const lockup = node.metadata && node.metadata.lockupMetadataViewModel;
+          if (lockup) {
+            const title = textOf(lockup.title);
+            if (title) return title;
+          }
+          return '';
+        };
+        const isVideoNode = (value) => {
+          return !!(value && typeof value === 'object' && !Array.isArray(value) && videoIdOf(value));
+        };
+        const videos = new Map();
+        const collect = (root) => {
+          const stack = [root];
+          while (stack.length > 0) {
+            const node = stack.pop();
+            if (!node || typeof node !== 'object') continue;
+            if (Array.isArray(node)) {
+              for (const child of node) stack.push(child);
+              continue;
+            }
+            const videoId = videoIdOf(node);
+            if (videoId) {
+              const labels = badgeLabels(node);
+              const kinds = labelKinds(labels);
+              const upcomingData = node.upcomingEventData && typeof node.upcomingEventData === 'object' ? node.upcomingEventData : null;
+              const upcoming = !!upcomingData || kinds.upcoming;
+              const live = !upcoming && kinds.live;
+              if (live || upcoming) {
+                let startEpoch = null;
+                let startTimestamp = null;
+                if (upcomingData) {
+                  const start = upcomingData.startTime;
+                  if (typeof start === 'number' && isFinite(start) && start > 0) startEpoch = start;
+                  else if (typeof start === 'string' && /^[0-9]+$/.test(start)) startEpoch = Number(start);
+                  if (typeof upcomingData.startTimestamp === 'string') startTimestamp = upcomingData.startTimestamp;
+                }
+                if (upcoming && startEpoch === null && startTimestamp === null) {
+                  for (const text of metadataTexts(node)) {
+                    const epoch = parseScheduledEpoch(text);
+                    if (epoch !== null) { startEpoch = epoch; break; }
+                  }
+                }
+                if (!videos.has(videoId)) {
+                  videos.set(videoId, {
+                    videoId,
+                    title: titleOf(node) || videoId,
+                    isLive: live,
+                    startEpoch,
+                    startTimestamp
+                  });
+                }
+              }
+            }
+            for (const key in node) {
+              const child = node[key];
+              if (child && typeof child === 'object') stack.push(child);
+            }
+          }
+        };
+        const containsVideo = (value) => {
+          if (!value || typeof value !== 'object') return false;
+          if (isVideoNode(value)) return true;
+          if (Array.isArray(value)) return value.some(containsVideo);
+          for (const key in value) if (containsVideo(value[key])) return true;
+          return false;
+        };
+        const continuationTokenOf = (value) => {
+          if (!value || typeof value !== 'object') return null;
+          if (typeof value.continuation === 'string' && value.continuation) return value.continuation;
+          if (value.continuationCommand && typeof value.continuationCommand.token === 'string') return value.continuationCommand.token;
+          if (Array.isArray(value)) {
+            for (const item of value) {
+              const token = continuationTokenOf(item);
+              if (token) return token;
+            }
+            return null;
+          }
+          for (const key in value) {
+            const token = continuationTokenOf(value[key]);
+            if (token) return token;
+          }
+          return null;
+        };
+        const feedContinuation = (value) => {
+          if (Array.isArray(value)) {
+            if (value.some(containsVideo)) {
+              for (let i = value.length - 1; i >= 0; i--) {
+                const token = continuationTokenOf(value[i]);
+                if (token) return token;
+              }
+            }
+            for (const item of value) {
+              const token = feedContinuation(item);
+              if (token) return token;
+            }
+            return null;
+          }
+          if (value && typeof value === 'object') {
+            for (const key in value) {
+              const token = feedContinuation(value[key]);
+              if (token) return token;
+            }
+          }
+          return null;
+        };
+        const seen = new Set();
+        let body = { browseId: 'FEsubscriptions' };
+        for (let page = 0; page < 10; page++) {
+          const data = await request(body);
+          collect(data);
+          const token = feedContinuation(data);
+          if (!token || seen.has(token)) break;
+          seen.add(token);
+          body = { continuation: token };
+        }
+        result.streams = Array.from(videos.values());
+        return result;
+      } catch (error) {
+        result.error = error && error.message === 'notSignedIn' ? 'notSignedIn' : 'requestFailed';
+        return result;
+      }
+    })();
+    return __tsvPayload;
+    """
+
     /// ページ内の video 要素へミュート状態とホバープレビュー方針を適用するスクリプト。
     /// YouTubeのメインプレーヤー（`#movie_player` 内）とショートのプレーヤー（`#shorts-player` 内）はペインのミュート中だけ強制ミュートし、解除時は元のミュート状態へ戻す。
     /// 強制ミュート中にページ側がミュートを解除した場合は、解除後の状態を新しい元の状態として記録する。

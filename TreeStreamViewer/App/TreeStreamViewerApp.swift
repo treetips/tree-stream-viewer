@@ -30,19 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // タイトルバー領域をコンテンツに統合する（トラフィックライトは最上行に残る）。
         // Scene の windowStyle だけでは保存済みウィンドウでタイトルバー行が残る場合があるため、実ウィンドウにも適用する。
-        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                for window in NSApp.windows {
-                    window.titlebarAppearsTransparent = true
-                    window.titleVisibility = .hidden
-                    window.styleMask.insert(.fullSizeContentView)
-                }
-            }
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(windowDidBecomeKey(_:)),
+                                               name: NSWindow.didBecomeKeyNotification, object: nil)
         for window in NSApp.windows {
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.styleMask.insert(.fullSizeContentView)
+            applyMainWindowStyle(to: window)
         }
         let vm = viewModel
         let monitor = ShortcutMonitor(actions: .init(
@@ -75,6 +66,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+
+    @objc private func windowDidBecomeKey(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        applyMainWindowStyle(to: window)
+    }
+
+    /// メインウィンドウだけにタイトルバー統合のスタイルを適用する。
+    /// 警告ダイアログやシートなどの補助ウィンドウへ適用すると、表示時のレイアウト変更で例外になる。
+    private func applyMainWindowStyle(to window: NSWindow) {
+        guard !window.isSheet, !(window is NSPanel) else { return }
+        if window.titlebarAppearsTransparent != true { window.titlebarAppearsTransparent = true }
+        if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
+        if !window.styleMask.contains(.fullSizeContentView) {
+            window.styleMask.insert(.fullSizeContentView)
+        }
+    }
 
     /// 外観モードをウィンドウ全体（WebViewを含む）へ即時反映する。
     private func applyAppearanceIndex(_ index: Int) {

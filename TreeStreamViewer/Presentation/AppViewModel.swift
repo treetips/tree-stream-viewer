@@ -58,6 +58,8 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var addressFocusToken: Int = 0
     /// 配信予定時間順の並び替えを実行中かどうか。
     @Published public private(set) var isSortingSubtabs = false
+    /// 今日の配信を一括で開く処理を実行中かどうか。
+    @Published public private(set) var isOpeningTodaysStreams = false
 
     public let updateController: UpdateController
 
@@ -553,6 +555,56 @@ public final class AppViewModel: ObservableObject {
         if unknownCount > 0 {
             warningMessage = localized(.件の開始時刻を取得できませんでした取得できたタブのみを並び替えています(unknownCount))
         }
+    }
+
+    /// 購読フィードから今日のライブ配信と配信予定を取得し、未オープンのものをサブタブとして開く。
+    /// 取得元には開いているYouTubeページのログインセッションを使う。
+    public func openTodaysStreams() async {
+        guard !isOpeningTodaysStreams else { return }
+        guard let source = youtubeSourcePane else {
+            warningMessage = localized(.今日の配信を一括で開くにはYouTubeのページを開いてください)
+            return
+        }
+        isOpeningTodaysStreams = true
+        defer { isOpeningTodaysStreams = false }
+        switch await source.fetchYouTubeSubscriptionStreams() {
+        case let .success(candidates):
+            let streams = todaysYouTubeStreams(candidates)
+            guard !streams.isEmpty else {
+                warningMessage = localized(.今日の配信はありません)
+                return
+            }
+            let openedVideoIDs = Set(panes.compactMap { youtubeVideoID(from: $0.currentURL) })
+            let newStreams = streams.filter { !openedVideoIDs.contains($0.videoID) }
+            guard !newStreams.isEmpty else {
+                warningMessage = localized(.今日の配信はすでにすべて開いています)
+                return
+            }
+            var firstID: PaneId?
+            for stream in sortedYouTubeStreamsByStartDescending(newStreams) {
+                let id = createSubtab(url: "https://www.youtube.com/watch?v=\(stream.videoID)")
+                if firstID == nil { firstID = id }
+            }
+            if let firstID { activatePane(firstID, focus: true) }
+        case .failure(.notSignedIn):
+            warningMessage = localized(.youTubeにログインしてください)
+        case .failure:
+            warningMessage = localized(.今日の配信を取得できませんでした)
+        }
+    }
+
+    /// 購読フィードの取得元にするYouTubeペイン。アクティブなYouTubeペインを優先し、
+    /// なければ購読フィードのペイン、それもなければ先頭のYouTubeペインを使う。
+    private var youtubeSourcePane: TabPane? {
+        let youtubePanes = panes.filter { isYouTubeURL($0.currentURL) }
+        guard !youtubePanes.isEmpty else { return nil }
+        // WEBクライアントの購読フィードは www.youtube.com を前提にしているため、通常のwwwページを優先する。
+        let standardPanes = youtubePanes.filter { URL(string: $0.currentURL)?.host?.lowercased() == "www.youtube.com" }
+        let pool = standardPanes.isEmpty ? youtubePanes : standardPanes
+        if let activePane, pool.contains(where: { $0.id == activePane.id }) {
+            return activePane
+        }
+        return pool.first(where: { $0.currentURL.contains("/feed/subscriptions") }) ?? pool.first
     }
 
     @discardableResult

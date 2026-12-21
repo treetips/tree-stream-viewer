@@ -1,6 +1,94 @@
 {
   "sourceLanguage": "ja-JP",
   "strings": {
+    "今日の配信を取得中": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading today's streams…"
+          }
+        }
+      }
+    },
+    "今日の配信を一括で開く": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Today's Streams"
+          }
+        }
+      }
+    },
+    "今日の配信を一括で開くにはYouTubeのページを開いてください": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a YouTube page to open today's streams"
+          }
+        }
+      }
+    },
+    "今日の配信はありません": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no streams today"
+          }
+        }
+      }
+    },
+    "今日の配信はすでにすべて開いています": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All of today's streams are already open"
+          }
+        }
+      }
+    },
+    "今日の配信を取得できませんでした": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not fetch today's streams"
+          }
+        }
+      }
+    },
+    "YouTubeにログインしてください": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please sign in to YouTube"
+          }
+        }
+      }
+    },
+    "購読チャンネルの今日のライブ配信と配信予定をまとめて開く": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open today's live and upcoming streams from your subscriptions"
+          }
+        }
+      }
+    },
     "注意": {
       "extractionState": "manual",
       "localizations": {
