@@ -68,6 +68,21 @@ final class DomainTests: XCTestCase {
         XCTAssertNil(youtubeVideoID(from: "not a url"))
     }
 
+    func testTabIdentity() {
+        // 動画ページは再生位置や追跡パラメータ、URL形式が違っても同じタブとして扱う。
+        XCTAssertEqual(tabIdentity(for: "https://www.youtube.com/watch?v=abcDEF12345"),
+                       tabIdentity(for: "https://youtu.be/abcDEF12345?t=10"))
+        XCTAssertEqual(tabIdentity(for: "https://www.youtube.com/live/abcDEF12345"),
+                       tabIdentity(for: "https://www.youtube.com/watch?v=abcDEF12345"))
+        // 動画以外は正規化したURLで比較する。
+        XCTAssertEqual(tabIdentity(for: "https://example.com/page"),
+                       tabIdentity(for: "https://EXAMPLE.com/page"))
+        XCTAssertNotEqual(tabIdentity(for: "https://example.com/page"),
+                          tabIdentity(for: "https://example.com/other"))
+        XCTAssertNotEqual(tabIdentity(for: "https://www.youtube.com/watch?v=abcDEF12345"),
+                          tabIdentity(for: "https://www.youtube.com/watch?v=zzzZZZ99999"))
+    }
+
     func testIsYouTubeURL() {
         XCTAssertTrue(isYouTubeURL("https://www.youtube.com/feed/subscriptions"))
         XCTAssertTrue(isYouTubeURL("https://youtube.com/watch?v=abc"))
