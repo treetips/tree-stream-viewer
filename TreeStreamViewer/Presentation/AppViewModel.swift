@@ -372,8 +372,17 @@ public final class AppViewModel: ObservableObject {
         return id
     }
 
+    /// 同じタブとして扱うペインが既にあればそのIDを返す。
+    /// 今日の配信の一括オープンだけでなく、新規タブやURLの一括追加でも重複を防ぐために使う。
+    public func existingPaneID(matchingURL url: String) -> PaneId? {
+        let identity = tabIdentity(for: url)
+        return panes.first { tabIdentity(for: $0.currentURL) == identity }?.id
+    }
+
+    /// サブタブを追加する。同じタブが既にあれば追加せず、その既存タブのIDを返す。
     @discardableResult
     public func createSubtab(url: String) -> PaneId {
+        if let existing = existingPaneID(matchingURL: url) { return existing }
         let id = addPane(url: url, isPinned: false, activate: false)
         subtabs.append(id)
         saveSession()
@@ -381,11 +390,13 @@ public final class AppViewModel: ObservableObject {
     }
 
     /// Cmd+クリック等で開かれたページをサブタブとして末尾へ追加する。表示中のタブは切り替えない。
+    /// 同じタブが既にある場合は追加しない。
     public func openNewTabInBackground(url: String) {
         createSubtab(url: url)
     }
 
     /// テキストエリアの各行をサブタブとして追加する。最後に追加したタブをアクティブにする。
+    /// 同じタブが既にある行は追加せず、その既存タブをアクティブにする。
     @discardableResult
     public func addTabsFromText(_ text: String) -> Bool {
         var lastAdded: PaneId?

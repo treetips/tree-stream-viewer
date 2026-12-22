@@ -71,6 +71,23 @@ nonisolated public func youtubeVideoID(from urlString: String) -> String? {
     return nil
 }
 
+/// タブの重複判定に使うキー。
+/// 動画ページは再生位置や追跡パラメータが違っても同じ動画として扱い、
+/// それ以外は正規化したURLで比較する。
+nonisolated public func tabIdentity(for urlString: String) -> String {
+    if let videoID = youtubeVideoID(from: urlString) { return "youtube:\(videoID)" }
+    if case let .success(normalized) = normalizeUserURL(urlString) {
+        var components = URLComponents(string: normalized)
+        let scheme = components?.scheme?.lowercased()
+        let host = components?.host?.lowercased()
+        components?.scheme = scheme
+        components?.host = host
+        if let canonical = components?.url?.absoluteString { return "url:\(canonical)" }
+        return "url:\(normalized)"
+    }
+    return "raw:\(urlString.trimmingCharacters(in: .whitespacesAndNewlines))"
+}
+
 /// ISO 8601文字列（小数秒なし・あり両対応）を日付へ変換する。
 nonisolated public func parseISO8601Date(_ value: String) -> Date? {
     let fractional = ISO8601DateFormatter()
