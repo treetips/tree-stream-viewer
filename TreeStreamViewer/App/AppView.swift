@@ -91,11 +91,7 @@ public struct AppView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .liquidGlassBackground(in: Capsule(), interactive: false)
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1)
-                            .allowsHitTesting(false)
-                    )
+                    .overlay(FlowingLightBorder(shape: Capsule()))
                     .padding(.top, 56)
                     .allowsHitTesting(false)
                     Spacer()
