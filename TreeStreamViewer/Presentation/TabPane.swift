@@ -26,6 +26,8 @@ public final class TabPane: ObservableObject, Identifiable {
     @Published public var currentURL: String
     @Published public var title: String
     @Published public private(set) var faviconURL: String?
+    /// ページの `<meta name="theme-color">` から取得した色（`#rrggbb`）。未指定や不明な値では nil。
+    @Published public private(set) var themeColorHex: String?
     @Published public private(set) var isMuted: Bool = false {
         didSet { applyMuted() }
     }
@@ -116,6 +118,11 @@ public final class TabPane: ObservableObject, Identifiable {
 
     func updateFaviconURL(_ value: String?) {
         if faviconURL != value { faviconURL = value }
+    }
+
+    func updateThemeColorHex(_ value: String?) {
+        let normalized = value.flatMap { normalizedThemeColorHex($0) }
+        if themeColorHex != normalized { themeColorHex = normalized }
     }
 
     public func setMuted(_ muted: Bool) {
@@ -286,6 +293,11 @@ public final class TabPane: ObservableObject, Identifiable {
         isMuted = true
         applyMuted()
         webView?.stopLoading()
+    }
+
+    /// 非表示化などで画面から外れた際に、再生中のホバープレビューだけを停止する。
+    public func stopHoverPreview() {
+        webView?.evaluateJavaScript(WebViewScripts.stopHoverPreviewScript, completionHandler: nil)
     }
 
     private func applyMuted() {

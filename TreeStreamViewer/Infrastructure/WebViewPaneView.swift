@@ -14,11 +14,61 @@ nonisolated public let webViewUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS 
 nonisolated public enum WebViewScripts {
     public static let activationMessage = "__tsv_activated"
     public static let faviconMessagePrefix = "__tsv_favicon:"
+    public static let themeColorMessagePrefix = "__tsv_theme_color:"
     public static let openTabMessagePrefix = "__tsv_open_tab:"
 
     /// 全フレームへ注入し、マウスダウンとファビコンをホストへ通知する初期化スクリプト。
     public static let uiScript = """
-    (() => { if (!window.__tsvUiGuard) { window.__tsvUiGuard = true; const post = (m) => { try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) { window.webkit.messageHandlers.ipc.postMessage(m); } } catch (e) {} }; document.addEventListener('mousedown', () => post('__tsv_activated'), true); document.addEventListener('click', (e) => { if (e.metaKey || e.button === 1) { const a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (a) { e.preventDefault(); e.stopPropagation(); post('__tsv_open_tab:' + a.href); } } }, true); const sendFavicon = () => { try { const l = document.querySelector('link[rel~="icon"]') || document.querySelector('link[rel="apple-touch-icon"]'); if (l && l.href) post('__tsv_favicon:' + l.href); } catch (e) {} }; document.addEventListener('DOMContentLoaded', sendFavicon); window.addEventListener('load', sendFavicon); } })();
+    (() => { if (!window.__tsvUiGuard) { window.__tsvUiGuard = true; const post = (m) => { try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) { window.webkit.messageHandlers.ipc.postMessage(m); } } catch (e) {} }; document.addEventListener('mousedown', () => post('__tsv_activated'), true); document.addEventListener('click', (e) => { if (e.metaKey || e.button === 1) { const a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (a) { e.preventDefault(); e.stopPropagation(); post('__tsv_open_tab:' + a.href); } } }, true); const sendFavicon = () => { try { const l = document.querySelector('link[rel~="icon"]') || document.querySelector('link[rel="apple-touch-icon"]'); if (l && l.href) post('__tsv_favicon:' + l.href); } catch (e) {} }; document.addEventListener('DOMContentLoaded', sendFavicon); window.addEventListener('load', sendFavicon);     if (window.top === window) {
+    let lastThemeColor;
+    const toHex = (s) => {
+        if (!s) return '';
+        s = String(s).trim();
+        if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+        if (/^#[0-9a-f]{3}$/i.test(s)) return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase();
+        const m = s.match(/^rgba?\\(\\s*(\\d+)[,\\s]+(\\d+)[,\\s]+(\\d+)/i);
+        if (m) return '#' + [m[1], m[2], m[3]].map(n => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('');
+        return '';
+    };
+    const isAccentLike = (hex) => {
+        const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+        return Math.max(r, g, b) - Math.min(r, g, b) >= 30;
+    };
+    const extractThemeColor = () => {
+        const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'));
+        const m = metas.find(el => !el.media || window.matchMedia(el.media).matches) || metas[0];
+        const metaHex = m ? toHex(m.content) : '';
+        if (metaHex) return metaHex;
+        // meta が無いページは、ヘッダー周辺の要素から彩度のある背景色を代表色として拾う。
+        const headers = Array.from(document.querySelectorAll('header, [role="banner"], .siteHeader, [class*="site-header"], [class*="Header"], .header, #header')).slice(0, 30);
+        const pool = [];
+        headers.forEach(el => { pool.push(el); if (el.children) pool.push(...Array.from(el.children).slice(0, 5)); });
+        for (const el of pool.slice(0, 100)) {
+            const hex = toHex(window.getComputedStyle(el).backgroundColor);
+            if (hex && isAccentLike(hex)) return hex;
+        }
+        return '';
+    };
+    const sendThemeColor = () => {
+        try {
+            const value = extractThemeColor();
+            if (value !== lastThemeColor) { lastThemeColor = value; post('__tsv_theme_color:' + value); }
+        } catch (e) {}
+    };
+    let themeTimer = null;
+    const scheduleThemeColor = () => {
+        if (themeTimer !== null) return;
+        themeTimer = setTimeout(() => { themeTimer = null; sendThemeColor(); }, 100);
+    };
+    document.addEventListener('DOMContentLoaded', () => {
+        sendThemeColor();
+        if (window.MutationObserver && document.head) {
+            new MutationObserver(scheduleThemeColor).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content', 'media'] });
+        }
+        setTimeout(sendThemeColor, 1000);
+    });
+    window.addEventListener('load', sendThemeColor);
+    } } })();
     """
 
     /// ページ内検索を実行し、一致件数と現在の位置（1始まり）を返すスクリプト。
@@ -428,6 +478,18 @@ nonisolated public enum WebViewScripts {
     /// YouTubeページ自身の音量・ミュート操作は上書きしない。
     /// YouTubeのプレビュー用コンテナ内の動画だけをホバー設定に従わせる。メインプレーヤーとして見た動画が一時的にプレーヤー外へ移動してもホバー扱いにはせず、どちらとも判定できない動画はペインのミュート中だけミュートする。
     /// YouTube以外のサイトでは従来どおり最大の video 要素だけをペインのミュート状態に従わせる（音量は変更しない）。
+    /// 画面切り替えでペインが非表示になったとき、再生中のホバープレビューだけを停止するスクリプト。
+    /// メインプレーヤーの再生状態やミュート設定、ホバー許可の設定には触れない。
+    public static let stopHoverPreviewScript = """
+    (() => {
+      const selector = '#preview-container, ytd-video-preview, #inline-preview-player';
+      document.querySelectorAll(selector).forEach((c) => {
+        c.querySelectorAll('video').forEach((v) => { try { if (!v.paused) v.pause(); } catch (e) {} });
+      });
+      document.querySelectorAll('#thumbnail video').forEach((v) => { try { if (!v.paused) v.pause(); } catch (e) {} });
+    })();
+    """
+
     public static func mediaPolicyScript(paneMuted: Bool, hoverVideo: Bool, hoverAudio: Bool) -> String {
         let mutedFlag = paneMuted ? "true" : "false"
         let hoverVideoFlag = hoverVideo ? "true" : "false"
@@ -530,6 +592,8 @@ public struct WebViewPaneView: NSViewRepresentable {
     public final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         weak var pane: TabPane?
         private var titleObservation: NSKeyValueObservation?
+        /// 直前の表示状態。表示から非表示への切り替え時にホバープレビューを止めるために使う。
+        var previousVisibility: Bool?
 
 
         init(pane: TabPane) {
@@ -554,6 +618,9 @@ public struct WebViewPaneView: NSViewRepresentable {
             } else if body.hasPrefix(WebViewScripts.faviconMessagePrefix) {
                 let url = String(body.dropFirst(WebViewScripts.faviconMessagePrefix.count))
                 if url.hasPrefix("https://") { pane.updateFaviconURL(url) }
+            } else if body.hasPrefix(WebViewScripts.themeColorMessagePrefix) {
+                let value = String(body.dropFirst(WebViewScripts.themeColorMessagePrefix.count))
+                pane.updateThemeColorHex(value.isEmpty ? nil : value)
             } else if body.hasPrefix(WebViewScripts.openTabMessagePrefix) {
                 let url = String(body.dropFirst(WebViewScripts.openTabMessagePrefix.count))
                 if isAllowedNavigation(url) { pane.onNewTabRequested?(url) }
@@ -649,6 +716,9 @@ public struct WebViewPaneView: NSViewRepresentable {
             if let url = webView.url {
                 pane?.updateCurrentURL(url.absoluteString)
             }
+            // 画像やテキストなどスクリプトが走らない新規ドキュメントへ遷移した場合に、
+            // 前のページのテーマカラーが残り続けないようクリアする。
+            pane?.updateThemeColorHex(nil)
         }
 
         public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -737,6 +807,11 @@ public struct WebViewPaneView: NSViewRepresentable {
         if webView.layer?.masksToBounds != masksToBounds { webView.layer?.masksToBounds = masksToBounds }
         let targetAlpha: CGFloat = placement.isVisible ? 1 : 0
         if webView.alphaValue != targetAlpha { webView.alphaValue = targetAlpha }
+        // 固定タブ・グループタブの切り替えなどで画面から隠れたときは、再生中のホバープレビューを止める。
+        if context.coordinator.previousVisibility == true, !placement.isVisible {
+            pane.stopHoverPreview()
+        }
+        context.coordinator.previousVisibility = placement.isVisible
         webView.setAccessibilityHidden(!placement.isVisible)
         container.passThroughHits = !placement.isVisible
         // ナビゲーション保留があれば適用する（make 後に navigate が呼ばれた場合）。

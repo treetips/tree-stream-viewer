@@ -13,6 +13,31 @@ final class DomainTests: XCTestCase {
         XCTAssertNil(adjacentIndex(current: nil, count: 0, forward: true))
     }
 
+    func testNormalizedThemeColorHex() {
+        XCTAssertEqual(normalizedThemeColorHex("#C85A7C"), "#c85a7c")
+        XCTAssertEqual(normalizedThemeColorHex(" #f0a "), "#ff00aa")
+        XCTAssertNil(normalizedThemeColorHex("rgb(255, 0, 0)"))
+        XCTAssertNil(normalizedThemeColorHex("#12345"))
+        XCTAssertNil(normalizedThemeColorHex(""))
+    }
+
+    func testThemeColorRGB() {
+        let rgb = themeColorRGB("#ff8000")
+        XCTAssertEqual(rgb?.red ?? 0, 1.0, accuracy: 0.001)
+        XCTAssertEqual(rgb?.green ?? 0, 128.0 / 255.0, accuracy: 0.001)
+        XCTAssertEqual(rgb?.blue ?? 1, 0.0, accuracy: 0.001)
+        XCTAssertNil(themeColorRGB("red"))
+    }
+
+    func testThemeColorOverlayOpacity() {
+        let darkOnLight = themeColorOverlayOpacity(red: 0.06, green: 0.06, blue: 0.06, isDarkAppearance: false)
+        let pinkOnLight = themeColorOverlayOpacity(red: 0.86, green: 0.44, blue: 0.58, isDarkAppearance: false)
+        XCTAssertEqual(pinkOnLight, 0.7, accuracy: 0.001)
+        XCTAssertEqual(darkOnLight, 0.7 * 0.25, accuracy: 0.001)
+        let brightOnDark = themeColorOverlayOpacity(red: 0.95, green: 0.95, blue: 0.6, isDarkAppearance: true)
+        XCTAssertEqual(brightOnDark, 0.7 * 0.25, accuracy: 0.001)
+    }
+
     func testTabPosition() {
         XCTAssertEqual(tabPositionTarget(position: 1, pinnedCount: 1, subtabCount: 3), .pinned(0))
         XCTAssertEqual(tabPositionTarget(position: 2, pinnedCount: 1, subtabCount: 3), .group)
@@ -199,6 +224,9 @@ final class DomainTests: XCTestCase {
     func testNormalizeUserURL() {
         XCTAssertEqual(try? normalizeUserURL("www.youtube.com/watch?v=abc").get(), "https://www.youtube.com/watch?v=abc")
         XCTAssertEqual(try? normalizeUserURL("http://example.com/live").get(), "https://example.com/live")
+        XCTAssertEqual(try? normalizeUserURL("http://blog.esuteru.com/archives/1.html").get(), "http://blog.esuteru.com/archives/1.html")
+        XCTAssertEqual(try? normalizeUserURL("blog.esuteru.com/archives/1.html").get(), "http://blog.esuteru.com/archives/1.html")
+        XCTAssertEqual(try? normalizeUserURL("https://blog.esuteru.com/").get(), "https://blog.esuteru.com/")
         if case .failure = normalizeUserURL("  ") {} else { XCTFail("empty should fail") }
         if case .failure = normalizeUserURL("file:///etc/hosts") {} else { XCTFail("file should fail") }
     }
@@ -209,6 +237,8 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(isAllowedNavigation("https://www.youtube.com/"))
         XCTAssertTrue(isAllowedNavigation("about:blank"))
         XCTAssertFalse(isAllowedNavigation("http://example.com/"))
+        XCTAssertTrue(isAllowedNavigation("http://blog.esuteru.com/archives/1.html"))
+        XCTAssertFalse(isAllowedNavigation("http://sub.blog.esuteru.com/"))
         XCTAssertFalse(isAllowedNavigation("file:///etc/hosts"))
     }
 
