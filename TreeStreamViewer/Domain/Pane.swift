@@ -46,6 +46,38 @@ nonisolated public func tabPositionTarget(position: Int, pinnedCount: Int, subta
     return nil
 }
 
+/// `<meta name="theme-color">` の色指定（`#rgb` または `#rrggbb`）を `#rrggbb`（小文字）へ正規化する。
+nonisolated public func normalizedThemeColorHex(_ raw: String) -> String? {
+    var hex = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard hex.hasPrefix("#") else { return nil }
+    hex.removeFirst()
+    if hex.count == 3, hex.allSatisfy(\.isHexDigit) {
+        hex = hex.map { "\($0)\($0)" }.joined()
+    }
+    guard hex.count == 6, hex.allSatisfy(\.isHexDigit) else { return nil }
+    return "#" + hex.lowercased()
+}
+
+/// 正規化済みの `#rrggbb` 文字列から RGB 各成分（0.0〜1.0）を取り出す。
+nonisolated public func themeColorRGB(_ hex: String) -> (red: Double, green: Double, blue: Double)? {
+    guard normalizedThemeColorHex(hex) == hex else { return nil }
+    let digits = Array(hex.dropFirst())
+    func component(_ offset: Int) -> Double? {
+        UInt8(String(digits[offset..<(offset + 2)]), radix: 16).map { Double($0) / 255.0 }
+    }
+    guard let r = component(0), let g = component(2), let b = component(4) else { return nil }
+    return (r, g, b)
+}
+
+/// テーマカラーをタブバー背景へ重ねる不透明度。前景色とのコントラストを保つため、
+/// 明るい外観では暗すぎる色、暗い外観では明るすぎる色を薄くする。
+nonisolated public func themeColorOverlayOpacity(red: Double, green: Double, blue: Double, isDarkAppearance: Bool) -> Double {
+    let baseOpacity = 0.7
+    let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    let headroom = isDarkAppearance ? 1.0 - luminance : luminance
+    return baseOpacity * max(0.25, min(1.0, headroom / 0.45))
+}
+
 /// YouTubeのページかどうか。購読フィードの取得元を選ぶために使う。
 nonisolated public func isYouTubeURL(_ urlString: String) -> Bool {
     guard let host = URL(string: urlString)?.host?.lowercased() else { return false }

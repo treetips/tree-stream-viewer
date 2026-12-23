@@ -172,6 +172,34 @@ final class MediaPolicyTests: XCTestCase {
         XCTAssertTrue(paused)
     }
 
+    func testStopHoverPreviewPausesOnlyPreviewVideos() throws {
+        let context = try makeContext()
+        try evaluate("""
+        __video('main', 'player');
+        var preview = __video('preview', 'preview');
+        var thumb = __video('thumb', 'other');
+        __elements['main'].paused = false;
+        preview.paused = false;
+        thumb.paused = false;
+        var __containers = [{ querySelectorAll: function(sel) { return sel === 'video' ? [__elements['preview']] : []; } }];
+        document.querySelectorAll = function(sel) {
+          if (sel.indexOf('#thumbnail video') >= 0) return [__elements['thumb']];
+          if (sel.indexOf('#preview-container') >= 0) return __containers;
+          return [];
+        };
+        """, in: context)
+        try evaluate(WebViewScripts.stopHoverPreviewScript, in: context)
+
+        let mainPaused = try evaluate("__elements['main'].paused || __elements['main'].pauseCount > 0", in: context).toBool()
+        let previewStopped = try evaluate("__elements['preview'].paused && __elements['preview'].pauseCount === 1", in: context).toBool()
+        let thumbStopped = try evaluate("__elements['thumb'].paused && __elements['thumb'].pauseCount === 1", in: context).toBool()
+        let mutedUnchanged = try evaluate("!__elements['main'].muted && !__elements['preview'].muted && !__elements['thumb'].muted", in: context).toBool()
+        XCTAssertFalse(mainPaused)
+        XCTAssertTrue(previewStopped)
+        XCTAssertTrue(thumbStopped)
+        XCTAssertTrue(mutedUnchanged)
+    }
+
     func testHoverAudioEnabledKeepsPreviewUnmuted() throws {
         let context = try makeContext()
         try evaluate("__video('main', 'player'); __video('preview', 'preview');", in: context)

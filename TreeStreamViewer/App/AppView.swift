@@ -68,6 +68,7 @@ public struct AppView: View {
     @State private var pendingAddressSelectAll = false
     @State private var subtabDropTarget: SubtabDropTarget?
     @State private var showingSortMenu = false
+    @Environment(\.colorScheme) private var colorScheme
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
@@ -237,7 +238,18 @@ public struct AppView: View {
         }
         .background {
             // ガラスの屈折が見えるよう、控えめな縦グラデーションを敷く。
+            // ページが theme-color を指定している場合は、その色を薄く重ねてタブバー全体を染める。
+            // 前景色とのコントラストを保つため、明暗に応じて不透明度を調整する。
             Color(nsColor: .controlBackgroundColor)
+                .overlay {
+                    if let hex = viewModel.activePane?.themeColorHex,
+                       let rgb = themeColorRGB(hex) {
+                        let isDark = (appearanceColorScheme(index: viewModel.settings.appearanceIndex) ?? colorScheme) == .dark
+                        Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
+                            .opacity(themeColorOverlayOpacity(
+                                red: rgb.red, green: rgb.green, blue: rgb.blue, isDarkAppearance: isDark))
+                    }
+                }
                 .overlay(
                     LinearGradient(
                         colors: [Color(nsColor: .windowBackgroundColor).opacity(0.35), Color.clear],
@@ -246,6 +258,7 @@ public struct AppView: View {
                     )
                 )
         }
+        .animation(.easeInOut(duration: 0.2), value: viewModel.activePane?.themeColorHex)
         // 開発ビルドと配布版を見分けられるようにする（レイアウトには影響させない）。
         .overlay(alignment: .bottomTrailing) {
             devBadge
@@ -414,12 +427,12 @@ public struct AppView: View {
         .foregroundStyle(Color.primary)
         .padding(.horizontal, 10)
         .padding(.vertical, compact ? 3 : 6)
-        .toolbarPill(borderColor: Color.accentColor)
+        .toolbarPill(borderColor: Color.primary.opacity(0.2))
         .id(id)
     }
 
     /// サブタブを配信予定時間順に並び替えるプルダウン。一括追加ボタンの右に置く。
-    /// 一括追加ボタンと同じピル調で描き、枠だけを青にして境界を見分けられるようにする。
+    /// 一括追加ボタンと同じピル調で描き、タブバー内のボタンと統一感のあるガラス枠にする。
     private var sortDropdown: some View {
         let isDisabled = viewModel.subtabs.count < 2 || viewModel.isSortingSubtabs
         return Button {
@@ -441,7 +454,7 @@ public struct AppView: View {
             .padding(.vertical, 3)
         }
         .buttonStyle(.borderless)
-        .toolbarPill(borderColor: isDisabled ? Color.accentColor.opacity(0.35) : Color.accentColor,
+        .toolbarPill(borderColor: isDisabled ? Color.primary.opacity(0.08) : Color.primary.opacity(0.2),
                      isInteractive: !isDisabled)
         .disabled(isDisabled)
         .help(.サブタブを配信予定時間順に並び替える)
@@ -477,7 +490,7 @@ public struct AppView: View {
             .padding(.vertical, 3)
         }
         .buttonStyle(.borderless)
-        .toolbarPill(borderColor: isBusy ? Color.accentColor.opacity(0.35) : Color.accentColor,
+        .toolbarPill(borderColor: isBusy ? Color.primary.opacity(0.08) : Color.primary.opacity(0.2),
                      isInteractive: !isBusy)
         .disabled(isBusy)
         .help(.購読チャンネルの今日のライブ配信と配信予定をまとめて開く)
@@ -514,7 +527,11 @@ public struct AppView: View {
                 viewModel.activePane?.reload()
             }
             TextField("https://...", text: $addressText)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .liquidGlassBackground(in: Capsule(), interactive: true)
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5).allowsHitTesting(false))
                 .frame(minWidth: 160, idealWidth: 320, maxWidth: 320)
                 .focused($addressFocused)
                 .onSubmit {
@@ -558,10 +575,15 @@ public struct AppView: View {
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(disabled ? Color.primary.opacity(0.35) : Color.primary)
+                .frame(width: 28, height: 24)
+                .contentShape(Capsule())
         }
-        .buttonStyle(.borderless)
-        .frame(width: 28, height: 24)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .liquidGlassBackground(in: Capsule(), interactive: !disabled)
+        .overlay(Capsule().strokeBorder(disabled ? Color.primary.opacity(0.06) : Color.primary.opacity(0.16), lineWidth: 0.5)
+            .allowsHitTesting(false))
         .disabled(disabled)
         .help(help)
     }
