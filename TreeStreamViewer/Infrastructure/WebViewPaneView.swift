@@ -16,6 +16,7 @@ nonisolated public enum WebViewScripts {
     public static let faviconMessagePrefix = "__tsv_favicon:"
     public static let themeColorMessagePrefix = "__tsv_theme_color:"
     public static let openTabMessagePrefix = "__tsv_open_tab:"
+    public static let playbackStalledMessage = "__tsv_playback_stalled"
 
     /// 全フレームへ注入し、マウスダウンとファビコンをホストへ通知する初期化スクリプト。
     public static let uiScript = """
@@ -513,6 +514,190 @@ nonisolated public enum WebViewScripts {
         if (!window.__tsvMediaGuard) { window.__tsvMediaGuard = true; let mediaScheduled = { value: false }; new MutationObserver((mutations) => { if (mediaScheduled.value) return; const hasVideo = mutations.some((m) => Array.from(m.addedNodes).some((n) => n.nodeName === 'VIDEO' || (n.querySelector && n.querySelector('video')))); if (!hasVideo) return; mediaScheduled.value = true; setTimeout(() => { mediaScheduled.value = false; applyAll(); }, 50); }).observe(document.documentElement, { childList: true, subtree: true }); const handleMediaEvent = (e) => { if (!(e.target instanceof HTMLVideoElement)) return; if (isYouTube) applyOne(e.target); else applyAll(); }; ['play', 'playing', 'volumechange'].forEach((name) => document.addEventListener(name, handleMediaEvent, true)); const blockHover = (e) => { if (!window.__tsvMediaPolicy.hoverVideo && e.target.closest && e.target.closest('#thumbnail')) e.stopPropagation(); }; document.addEventListener('mouseover', blockHover, true); document.addEventListener('mouseenter', blockHover, true); setInterval(applyAll, 2000); } }
         """
     }
+    /// 長時間再生のバッファ肥大化と再生停滞を緩和するメンテナンススクリプト。
+    /// MediaSource のバッファを追跡し、再生位置より90秒以上前の不要な部分を定期的に解放する。
+    /// また、再生中のはずのメイン動画の再生位置が60秒間進まない場合はホストへ通知し、リロードで回復させる。
+    public static let playbackMaintenanceScript = """
+    (() => {
+      if (window.__tsvPlaybackMaintenanceGuard) return;
+      window.__tsvPlaybackMaintenanceGuard = true;
+      const KEEP_BEHIND_SECONDS = 90;
+      const MIN_REMOVE_SECONDS = 30;
+      const MAX_REMOVE_CHUNK_SECONDS = 120;
+      const MIN_FORWARD_BUFFER_SECONDS = 20;
+      const STALL_LIMIT_MS = 60000;
+      const RELOAD_COOLDOWN_MS = 600000;
+      const LAST_RELOAD_KEY = '__tsvLastStallReloadAt';
+      const bufferOwners = new Map();
+      const mediaSourceURLs = new Map();
+      const urlMediaSources = new Map();
+      const missingSince = new Map();
+      let lastReloadAt = 0;
+
+      const forgetMediaSource = (ms) => {
+        if (!ms) return;
+        for (const [sb, owner] of Array.from(bufferOwners.entries())) {
+          if (owner === ms) bufferOwners.delete(sb);
+        }
+        const url = mediaSourceURLs.get(ms);
+        if (url) { urlMediaSources.delete(url); mediaSourceURLs.delete(ms); }
+        missingSince.delete(ms);
+      };
+
+      const cleanupClosed = () => {
+        const owners = new Set(bufferOwners.values());
+        for (const ms of Array.from(owners)) {
+          if (!ms || ms.readyState === 'closed') forgetMediaSource(ms);
+        }
+      };
+
+      try {
+        if (typeof MediaSource !== 'undefined' && MediaSource.prototype && !MediaSource.prototype.__tsvBufferHooked) {
+          const proto = MediaSource.prototype;
+          const originalAdd = proto.addSourceBuffer;
+          proto.__tsvBufferHooked = true;
+          proto.addSourceBuffer = function() {
+            const sb = originalAdd.apply(this, arguments);
+            try {
+              bufferOwners.set(sb, this);
+              if (!this.__tsvSourceCloseHooked) {
+                this.__tsvSourceCloseHooked = true;
+                const ms = this;
+                this.addEventListener('sourceclose', () => forgetMediaSource(ms));
+              }
+            } catch (e) {}
+            return sb;
+          };
+        }
+        if (typeof URL !== 'undefined' && URL.createObjectURL && !URL.createObjectURL.__tsvHooked) {
+          const originalCreate = URL.createObjectURL;
+          const hookedCreate = function(obj) {
+            const url = originalCreate.apply(this, arguments);
+            try {
+              if (typeof MediaSource !== 'undefined' && obj instanceof MediaSource && url) {
+                mediaSourceURLs.set(obj, url);
+                urlMediaSources.set(url, obj);
+              }
+            } catch (e) {}
+            return url;
+          };
+          hookedCreate.__tsvHooked = true;
+          URL.createObjectURL = hookedCreate;
+          const originalRevoke = URL.revokeObjectURL;
+          if (originalRevoke) {
+            URL.revokeObjectURL = function(url) {
+              try { urlMediaSources.delete(url); } catch (e) {}
+              return originalRevoke.apply(this, arguments);
+            };
+          }
+        }
+      } catch (e) {}
+
+      const findVideoFor = (ms, videos) => {
+        const url = mediaSourceURLs.get(ms);
+        if (url) {
+          for (const v of videos) { if (v.currentSrc === url || v.src === url) return v; }
+        }
+        return null;
+      };
+
+      const prune = () => {
+        try {
+          cleanupClosed();
+          if (!bufferOwners.size) return;
+          const videos = Array.from(document.querySelectorAll('video'));
+          if (!videos.length) return;
+          for (const [sb, ms] of Array.from(bufferOwners.entries())) {
+            try {
+              if (ms.readyState !== 'open' || sb.updating) continue;
+              const v = findVideoFor(ms, videos);
+              if (!v) {
+                const now = Date.now();
+                const since = missingSince.get(ms) || now;
+                missingSince.set(ms, since);
+                if (now - since > 120000) forgetMediaSource(ms);
+                continue;
+              }
+              missingSince.delete(ms);
+              if (v.seeking || !isFinite(v.currentTime) || v.currentTime <= 0) continue;
+              if (!v.buffered || !v.buffered.length) continue;
+              const forwardEnd = v.buffered.end(v.buffered.length - 1);
+              if (forwardEnd - v.currentTime < MIN_FORWARD_BUFFER_SECONDS) continue;
+              const cutoff = v.currentTime - KEEP_BEHIND_SECONDS;
+              if (cutoff <= 0) continue;
+              const ranges = sb.buffered;
+              for (let i = 0; i < ranges.length; i++) {
+                const start = ranges.start(i);
+                const end = Math.min(ranges.end(i), cutoff, start + MAX_REMOVE_CHUNK_SECONDS);
+                if (end - start >= MIN_REMOVE_SECONDS) {
+                  sb.remove(start, end);
+                  break;
+                }
+              }
+            } catch (e) {}
+          }
+        } catch (e) {}
+      };
+
+      let stallMs = 0;
+      let lastVideo = null;
+      let lastTime = null;
+
+      const postStalled = () => {
+        try {
+          const now = Date.now();
+          let prev = lastReloadAt;
+          try { prev = Math.max(prev, Number(sessionStorage.getItem(LAST_RELOAD_KEY) || 0)); } catch (e) {}
+          if (now - prev < RELOAD_COOLDOWN_MS) return false;
+          lastReloadAt = now;
+          try { sessionStorage.setItem(LAST_RELOAD_KEY, String(now)); } catch (e) {}
+        } catch (e) { return false; }
+        try {
+          if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) {
+            window.webkit.messageHandlers.ipc.postMessage('\(playbackStalledMessage)');
+            return true;
+          }
+        } catch (e) {}
+        return false;
+      };
+
+      const pickMainVideo = (videos) => {
+        const yt = document.querySelector && document.querySelector('#movie_player video');
+        if (yt) return yt;
+        let best = null;
+        let area = 0;
+        for (const v of videos) {
+          if (v.closest && v.closest('#preview-container, ytd-video-preview, #inline-preview-player')) continue;
+          const a = (v.clientWidth || 0) * (v.clientHeight || 0);
+          if (!best || a > area) { best = v; area = a; }
+        }
+        return best;
+      };
+
+      const checkStall = () => {
+        try {
+          const v = pickMainVideo(Array.from(document.querySelectorAll('video')));
+          if (!v || v.paused || v.ended || v.seeking || !v.currentSrc) {
+            stallMs = 0;
+            lastVideo = v;
+            lastTime = v ? v.currentTime : null;
+            return;
+          }
+          const t = v.currentTime;
+          const progressed = lastVideo === v && lastTime !== null && Math.abs(t - lastTime) >= 0.05;
+          lastVideo = v;
+          lastTime = t;
+          if (progressed || t < 0) { stallMs = 0; return; }
+          stallMs += 5000;
+          if (stallMs >= STALL_LIMIT_MS) { stallMs = 0; postStalled(); }
+        } catch (e) {}
+      };
+
+      setInterval(prune, 30000);
+      setInterval(checkStall, 5000);
+    })();
+    """
+
     /// ユーザーCSSを適用するスクリプト。正規表現に一致する有効なエントリだけを style 要素として差し込む。
     /// SPA遷移時はURLの変化を監視して付け外しを追従する。
     public static func userCSSScript(styles: [UserCSSStyle]) -> String {
@@ -594,6 +779,9 @@ public struct WebViewPaneView: NSViewRepresentable {
         private var titleObservation: NSKeyValueObservation?
         /// 直前の表示状態。表示から非表示への切り替え時にホバープレビューを止めるために使う。
         var previousVisibility: Bool?
+        /// 自動リロードの暴走を防ぐための時刻記録（メインスレッド上でのみアクセス）。
+        private var lastStallReloadAt: Date?
+        private var processTerminationReloadDates: [Date] = []
 
 
         init(pane: TabPane) {
@@ -621,6 +809,13 @@ public struct WebViewPaneView: NSViewRepresentable {
             } else if body.hasPrefix(WebViewScripts.themeColorMessagePrefix) {
                 let value = String(body.dropFirst(WebViewScripts.themeColorMessagePrefix.count))
                 pane.updateThemeColorHex(value.isEmpty ? nil : value)
+            } else if body == WebViewScripts.playbackStalledMessage {
+                // サブフレーム（広告・外部iframe）からの偽装リロード要求を拒否し、ネイティブ側でも10分のクールダウンを強制する。
+                guard message.frameInfo.isMainFrame else { return }
+                let now = Date()
+                if let last = lastStallReloadAt, now.timeIntervalSince(last) < 600 { return }
+                lastStallReloadAt = now
+                pane.reload()
             } else if body.hasPrefix(WebViewScripts.openTabMessagePrefix) {
                 let url = String(body.dropFirst(WebViewScripts.openTabMessagePrefix.count))
                 if isAllowedNavigation(url) { pane.onNewTabRequested?(url) }
@@ -727,6 +922,24 @@ public struct WebViewPaneView: NSViewRepresentable {
 
         public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             NSLog("[webview] failed provisional: %@", error.localizedDescription)
+        }
+
+        /// メモリ圧迫やクラッシュで WebContent プロセスが終了したとき、そのまま無音・再生不可のままにせず再読込する。
+        public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            let now = Date()
+            processTerminationReloadDates = processTerminationReloadDates.filter { now.timeIntervalSince($0) < 300 }
+            // クラッシュを繰り返すページで無限に再読込しないよう、5分間に最大2回までとする。
+            guard processTerminationReloadDates.count < 2 else {
+                NSLog("[webview] web content process terminated repeatedly; skip auto reload")
+                return
+            }
+            processTerminationReloadDates.append(now)
+            NSLog("[webview] web content process terminated; reloading")
+            if webView.url != nil {
+                webView.reload()
+            } else if let pane {
+                pane.navigate(to: pane.currentURL)
+            }
         }
 
         // MARK: - WKUIDelegate

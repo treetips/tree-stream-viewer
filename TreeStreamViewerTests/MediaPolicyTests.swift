@@ -215,4 +215,105 @@ final class MediaPolicyTests: XCTestCase {
         XCTAssertFalse(try muted("main", in: context))
         XCTAssertFalse(try muted("preview", in: context))
     }
+
+    private let maintenancePrelude = """
+    var window = this;
+    var __intervals = [];
+    var __videos = [];
+    var __mainVideo = null;
+    var __messages = [];
+    function setInterval(fn, ms) { __intervals.push({ fn: fn, ms: ms }); return __intervals.length; }
+    function MediaSource() { this.readyState = 'open'; this._listeners = {}; }
+    MediaSource.prototype.addEventListener = function(name, fn) { (this._listeners[name] = this._listeners[name] || []).push(fn); };
+    MediaSource.prototype.addSourceBuffer = function() {
+      var sb = {
+        updating: false,
+        buffered: { length: 1, start: function() { return 0; }, end: function() { return 1000; } },
+        removed: [],
+        remove: function(s, e) { this.removed.push([s, e]); this.updating = true; }
+      };
+      (this._buffers = this._buffers || []).push(sb);
+      return sb;
+    };
+    var URL = {
+      createObjectURL: function(obj) { return 'blob:test-' + (obj.__id || (obj.__id = Math.random())); },
+      revokeObjectURL: function() {}
+    };
+    var sessionStorage = {
+      _d: {},
+      getItem: function(k) { return Object.prototype.hasOwnProperty.call(this._d, k) ? this._d[k] : null; },
+      setItem: function(k, v) { this._d[k] = String(v); }
+    };
+    window.webkit = { messageHandlers: { ipc: { postMessage: function(m) { __messages.push(m); } } } };
+    var document = {
+      querySelectorAll: function(sel) { return sel === 'video' ? __videos.slice() : []; },
+      querySelector: function(sel) { return sel === '#movie_player video' ? __mainVideo : null; }
+    };
+    """
+
+    private func makeMaintenanceContext() throws -> JSContext {
+        let context = JSContext()!
+        try evaluate(maintenancePrelude, in: context)
+        try evaluate(WebViewScripts.playbackMaintenanceScript, in: context)
+        return context
+    }
+
+    func testPlaybackMaintenancePrunesOnlyOldBackBuffer() throws {
+        let context = try makeMaintenanceContext()
+        try evaluate("""
+        var ms = new MediaSource();
+        var sb = ms.addSourceBuffer();
+        var v = { currentSrc: URL.createObjectURL(ms), src: '', currentTime: 500, seeking: false, paused: false, buffered: { length: 1, end: function() { return 1000; } } };
+        __videos.push(v);
+        """, in: context)
+
+        try evaluate("__intervals.filter(function(i){return i.ms===30000;})[0].fn()", in: context)
+        let removed = try evaluate("JSON.stringify(sb.removed)", in: context).toString()
+        XCTAssertEqual(removed, "[[0,120]]")
+
+        // updating 中は再度 remove しないこと、二重注入してもタイマーが増えないこと。
+        try evaluate("__intervals.filter(function(i){return i.ms===30000;})[0].fn()", in: context)
+        try evaluate(WebViewScripts.playbackMaintenanceScript, in: context)
+        XCTAssertEqual(try evaluate("sb.removed.length", in: context).toInt32(), 1)
+        XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 2)
+    }
+
+    func testPlaybackMaintenanceSkipsRecentBackBuffer() throws {
+        let context = try makeMaintenanceContext()
+        try evaluate("""
+        var ms = new MediaSource();
+        var sb = ms.addSourceBuffer();
+        var v = { currentSrc: URL.createObjectURL(ms), src: '', currentTime: 80, seeking: false, paused: false, buffered: { length: 1, end: function() { return 1000; } } };
+        __videos.push(v);
+        __intervals.filter(function(i){return i.ms===30000;})[0].fn();
+        """, in: context)
+        XCTAssertEqual(try evaluate("sb.removed.length", in: context).toInt32(), 0)
+    }
+
+    func testPlaybackMaintenanceReportsPersistentStallWithCooldown() throws {
+        let context = try makeMaintenanceContext()
+        try evaluate("""
+        var v = { currentSrc: 'blob:live', src: 'blob:live', currentTime: 100, paused: false, ended: false, seeking: false };
+        __mainVideo = v;
+        __videos.push(v);
+        var tick = __intervals.filter(function(i){return i.ms===5000;})[0].fn;
+        for (var i = 0; i < 12; i++) { tick(); }
+        """, in: context)
+        XCTAssertEqual(try evaluate("__messages.join(',')", in: context).toString(), WebViewScripts.playbackStalledMessage)
+
+        // クールダウン中の連続停滞では再度通知せず、進行が戻れば停滞タイマーをリセットする。
+        try evaluate("""
+        for (var i = 0; i < 12; i++) { tick(); }
+        v.currentTime += 5;
+        tick();
+        """, in: context)
+        XCTAssertEqual(try evaluate("__messages.length", in: context).toInt32(), 1)
+
+        // 一時停止中は停滞扱いしないこと。
+        try evaluate("""
+        v.paused = true;
+        for (var i = 0; i < 20; i++) { tick(); }
+        """, in: context)
+        XCTAssertEqual(try evaluate("__messages.length", in: context).toInt32(), 1)
+    }
 }
