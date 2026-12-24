@@ -1,4 +1,5 @@
 import JavaScriptCore
+import WebKit
 import XCTest
 @testable import TreeStreamViewer
 
@@ -315,5 +316,225 @@ final class MediaPolicyTests: XCTestCase {
         for (var i = 0; i < 20; i++) { tick(); }
         """, in: context)
         XCTAssertEqual(try evaluate("__messages.length", in: context).toInt32(), 1)
+    }
+
+    private func makeSuspensionContext() throws -> JSContext {
+        let context = JSContext()!
+        try evaluate("""
+        var window = this;
+        var __videos = [];
+        function __makeVideo(paused, preview) {
+          return {
+            paused: paused, ended: false, playCount: 0, pauseCount: 0,
+            pause: function() { this.paused = true; this.pauseCount++; },
+            play: function() { this.paused = false; this.playCount++; return { catch: function() {} }; },
+            closest: function(sel) { return preview ? {} : null; }
+          };
+        }
+        var document = {
+          querySelectorAll: function(sel) { return sel === 'video' ? __videos.slice() : []; }
+        };
+        """, in: context)
+        return context
+    }
+
+    func testPlaybackSuspensionPausesAndResumesOnlyAutoPausedMainVideos() throws {
+        let context = try makeSuspensionContext()
+        try evaluate("""
+        var mainA = __makeVideo(false, false);
+        var mainB = __makeVideo(true, false); // 元から停止している動画
+        var preview = __makeVideo(false, true);
+        __videos = [mainA, mainB, preview];
+        """, in: context)
+
+        try evaluate(WebViewScripts.playbackSuspensionScript(suspended: true), in: context)
+        try evaluate(WebViewScripts.playbackSuspensionScript(suspended: true), in: context)
+        XCTAssertEqual(try evaluate("mainA.paused", in: context).toBool(), true)
+        XCTAssertEqual(try evaluate("mainA.pauseCount", in: context).toInt32(), 1)
+        XCTAssertEqual(try evaluate("preview.paused", in: context).toBool(), false)
+
+        try evaluate(WebViewScripts.playbackSuspensionScript(suspended: false), in: context)
+        XCTAssertEqual(try evaluate("mainA.paused", in: context).toBool(), false)
+        XCTAssertEqual(try evaluate("mainA.playCount", in: context).toInt32(), 1)
+        // 元から停止していた動画は自動再生しない。
+        XCTAssertEqual(try evaluate("mainB.playCount", in: context).toInt32(), 0)
+        XCTAssertEqual(try evaluate("mainB.paused", in: context).toBool(), true)
+    }
+
+    func testTileAnimationPauseScriptTogglesStyleElementWithoutTouchingDisplay() throws {
+        let context = JSContext()!
+        try evaluate("""
+        var __styles = {};
+        var document = {
+          getElementById: function(id) { return __styles[id] || null; },
+          querySelector: function() { return null; },
+          createElement: function() {
+            var el = { id: '', nonce: '', textContent: '', removed: false,
+              remove: function() { delete __styles[this.id]; } };
+            return el;
+          },
+          head: { appendChild: function(el) { __styles[el.id] = el; } },
+          documentElement: { appendChild: function(el) { __styles[el.id] = el; } }
+        };
+        """, in: context)
+
+        try evaluate(WebViewScripts.tileAnimationPauseScript(paused: true), in: context)
+        let css = try evaluate("__styles['__tsvInactiveTileStyle'].textContent", in: context).toString() ?? ""
+        XCTAssertTrue(css.contains("animation-play-state: paused"))
+        XCTAssertFalse(css.contains("display"))
+
+        try evaluate(WebViewScripts.tileAnimationPauseScript(paused: false), in: context)
+        XCTAssertEqual(try evaluate("Object.keys(__styles).length", in: context).toInt32(), 0)
+    }
+
+    func testUserCSSReEvaluationKeepsIntervalKeyFresh() throws {
+        let context = JSContext()!
+        try evaluate("""
+        var window = this;
+        var location = { href: 'https://www.youtube.com/watch?v=abc' };
+        var __els = {};
+        var __appendCount = 0;
+        var __tick = null;
+        function setInterval(fn, ms) { __tick = fn; return 1; }
+        var document = {
+          querySelector: function(sel) {
+            if (sel.indexOf('[nonce]') >= 0) return null;
+            var m = sel.match(/data-tsv-usercss="([^"]+)"/);
+            return m ? (__els[m[1]] || null) : null;
+          },
+          querySelectorAll: function(sel) {
+            if (sel === 'style[data-tsv-usercss]') {
+              var out = []; for (var k in __els) out.push(__els[k]); return out;
+            }
+            return [];
+          },
+          createElement: function() {
+            var el = { textContent: '', nonce: '', attrs: {}, remove: function() {},
+              setAttribute: function(k, v) { this.attrs[k] = v; __els[v] = this; } };
+            return el;
+          },
+          addEventListener: function() {},
+          head: { appendChild: function() { __appendCount++; } },
+          documentElement: { appendChild: function() { __appendCount++; } }
+        };
+        """, in: context)
+
+        let s1 = UserCSSStyle(name: "a", urlRegex: "youtube", css: "body{color:red}")
+        let s2 = UserCSSStyle(id: s1.id, name: "a", urlRegex: "youtube", css: "body{color:blue}")
+        try evaluate(WebViewScripts.userCSSScript(styles: [s1]), in: context)
+        XCTAssertEqual(try evaluate("__appendCount", in: context).toInt32(), 1)
+        try evaluate("__tick();", in: context)
+        XCTAssertEqual(try evaluate("__appendCount", in: context).toInt32(), 1)
+
+        // 同じドキュメントで内容を変更して再評価した後、interval を回しても再適用が繰り返されないこと。
+        try evaluate(WebViewScripts.userCSSScript(styles: [s2]), in: context)
+        XCTAssertEqual(try evaluate("__appendCount", in: context).toInt32(), 1)
+        try evaluate("__tick(); __tick();", in: context)
+        XCTAssertEqual(try evaluate("__appendCount", in: context).toInt32(), 1)
+        XCTAssertEqual(try evaluate("Object.values(__els)[0].textContent", in: context).toString(), "body{color:blue}")
+    }
+
+    private func makeAutoQualityContext(hostname: String = "www.youtube.com") throws -> JSContext {
+        let context = JSContext()!
+        try evaluate("""
+        var window = this;
+        var location = { hostname: '\(hostname)' };
+        var __intervals = [];
+        function setInterval(fn, ms) { __intervals.push({ fn: fn, ms: ms }); return __intervals.length; }
+        function clearInterval(id) {}
+        var player = {
+          clientWidth: 500, levels: ['hd360', 'hd720', 'hd1080'], setCalls: [],
+          videoObj: { currentSrc: 'blob:video-1' },
+          querySelector: function(sel) { return sel === 'video' ? this.videoObj : null; },
+          getAvailableQualityLevels: function() { return this.levels; },
+          setPlaybackQuality: function(level) { this.setCalls.push(level); }
+        };
+        var document = {
+          hidden: false,
+          getElementById: function(id) { return id === 'movie_player' ? player : null; },
+          querySelector: function() { return null; }
+        };
+        """, in: context)
+        return context
+    }
+
+    func testAutoQualityAdjustsByPlayerWidthWithoutFightingManualChoice() throws {
+        let context = try makeAutoQualityContext()
+        try evaluate(WebViewScripts.autoQualityScript(enabled: true), in: context)
+        XCTAssertEqual(try evaluate("JSON.stringify(player.setCalls)", in: context).toString(), "[\"hd360\"]")
+        XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 1)
+
+        // 同じサイズ区分では再指定しない（手動変更を上書きしない）。
+        try evaluate("player.setPlaybackQuality('hd720'); player.setCalls = []; window.__tsvAutoQualityAPI.apply();", in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.length", in: context).toInt32(), 0)
+
+        try evaluate("player.clientWidth = 900; window.__tsvAutoQualityAPI.apply();", in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd720")
+        try evaluate("player.clientWidth = 1600; window.__tsvAutoQualityAPI.apply();", in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd720,hd1080")
+
+        // SPA 遷移で動画が変わり同じサイズ区分のままでも画質を適用し直す。
+        try evaluate("player.videoObj.currentSrc = 'blob:video-2'; window.__tsvAutoQualityAPI.apply();", in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd720,hd1080,hd1080")
+        // 非表示テストでは新しい動画の分を含めた回数を基準に確認する。
+        try evaluate("player.setCalls = [];", in: context)
+
+        // 非表示中は切り替えない。
+        try evaluate("document.hidden = true; player.clientWidth = 400; window.__tsvAutoQualityAPI.apply();", in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.length", in: context).toInt32(), 0)
+        try evaluate("document.hidden = false;", in: context)
+
+        // スクリプト再評価（設定の ON→ON 再適用）でもタイマーを増やさない。
+        try evaluate(WebViewScripts.autoQualityScript(enabled: true), in: context)
+        XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 1)
+
+        // 無効化すると自動画質へ戻し、以降の apply では変更しない。
+        try evaluate(WebViewScripts.autoQualityScript(enabled: false), in: context)
+        XCTAssertEqual(try evaluate("player.setCalls[player.setCalls.length - 1]", in: context).toString(), "default")
+        let countAfterDisable = try evaluate("player.setCalls.length", in: context).toInt32()
+        try evaluate("player.clientWidth = 500; window.__tsvAutoQualityAPI.apply();", in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.length", in: context).toInt32(), countAfterDisable)
+    }
+
+    func testAutoQualityFallsBackToAvailableLevelAndSkipsNonYouTube() throws {
+        let context = try makeAutoQualityContext()
+        try evaluate("""
+        player.clientWidth = 1600;
+        player.levels = ['hd480', 'hd720'];
+        """, in: context)
+        try evaluate(WebViewScripts.autoQualityScript(enabled: true), in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd720")
+
+        let otherContext = try makeAutoQualityContext(hostname: "example.com")
+        try evaluate(WebViewScripts.autoQualityScript(enabled: true), in: otherContext)
+        XCTAssertEqual(try evaluate("player.setCalls.length", in: otherContext).toInt32(), 0)
+    }
+
+    func testAdBlockRulesExcludeMainFrameAndCompileSuccessfully() throws {
+        let data = try XCTUnwrap(AdBlockContentRules.encodedJSON.data(using: .utf8))
+        let rules = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        XCTAssertFalse(rules.isEmpty)
+        for rule in rules {
+            let trigger = try XCTUnwrap(rule["trigger"] as? [String: Any])
+            let resourceTypes = try XCTUnwrap(trigger["resource-type"] as? [String])
+            let loadTypes = try XCTUnwrap(trigger["load-type"] as? [String])
+            XCTAssertEqual(loadTypes, ["third-party"], "サードパーティの要求だけを対象にすること")
+            XCTAssertFalse(resourceTypes.contains("document"), "メインフレームを遮断しないこと")
+            XCTAssertFalse(resourceTypes.contains("popup"), "ポップアップを遮断しないこと")
+            let filter = try XCTUnwrap(trigger["url-filter"] as? String)
+            XCTAssertFalse(filter.contains("googlevideo.com"), "映像・音声CDNを対象外にすること")
+        }
+
+        let store = try XCTUnwrap(WKContentRuleListStore.default())
+        let expectation = expectation(description: "compile content rule list")
+        store.compileContentRuleList(
+            forIdentifier: "test-" + AdBlockContentRules.identifier,
+            encodedContentRuleList: AdBlockContentRules.encodedJSON
+        ) { list, error in
+            XCTAssertNil(error)
+            XCTAssertNotNil(list)
+            expectation.fulfill()
+        }
+        wait(for: [expectation], timeout: 15)
     }
 }

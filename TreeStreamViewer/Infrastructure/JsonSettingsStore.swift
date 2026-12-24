@@ -32,7 +32,8 @@ nonisolated public final class JsonSettingsStore: SettingsStore {
             windowBorderEnabled: settings.windowBorderEnabled,
             hoverPreviewEnabled: settings.hoverPreviewEnabled,
             hoverPreviewAudioEnabled: settings.hoverPreviewAudioEnabled,
-            subtabColumns: clampedSubtabColumns(settings.subtabColumns)
+            subtabColumns: clampedSubtabColumns(settings.subtabColumns),
+            youtubeAutoQualityBySizeEnabled: settings.youtubeAutoQualityBySizeEnabled
         )
     }
 

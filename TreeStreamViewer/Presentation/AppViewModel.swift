@@ -51,7 +51,7 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var userCSSStyles: [UserCSSStyle] = []
     @Published public var showingAddTabDialog = false
     @Published public var showingSettingsDialog = false
-    /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About）。
+    /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About, 3=ユーザーCSS, 4=YouTube設定）。
     @Published public var settingsSelectedTab = 0
     @Published public var warningMessage: String?
     /// ⌘Lでアドレスバーへフォーカスを移して全選択するよう View へ要求するためのトークン。
@@ -224,6 +224,18 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
+    /// YouTube の動画画質をタブのサイズに応じて自動調整するか。変更は全ペインへ即時反映して保存する。
+    public var youtubeAutoQualityBySizeEnabled: Bool {
+        get { settings.youtubeAutoQualityBySizeEnabled }
+        set {
+            settings.youtubeAutoQualityBySizeEnabled = newValue
+            saveSettings()
+            for pane in panes {
+                pane.youtubeAutoQualityBySizeEnabled = newValue
+            }
+        }
+    }
+
     /// ホバー再生の設定を全ペインへ伝える。
     private func propagateHoverSettings() {
         for pane in panes {
@@ -352,6 +364,7 @@ public final class AppViewModel: ObservableObject {
         let pane = TabPane(id: id, initialURL: url, isPinned: isPinned)
         pane.hoverPreviewEnabled = settings.hoverPreviewEnabled
         pane.hoverPreviewAudioEnabled = settings.hoverPreviewAudioEnabled
+        pane.youtubeAutoQualityBySizeEnabled = settings.youtubeAutoQualityBySizeEnabled
         pane.userCSSStyles = userCSSStyles
         pane.onActivate = { [weak self] in
             self?.setActivePane(id, focus: false)
