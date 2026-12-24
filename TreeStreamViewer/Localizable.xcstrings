@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "ja-JP",
   "strings": {
+    "一括操作": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bulk Actions"
+          }
+        }
+      }
+    },
     "今日の配信を取得中": {
       "extractionState": "manual",
       "localizations": {
