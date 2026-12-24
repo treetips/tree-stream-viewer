@@ -443,7 +443,7 @@ final class MediaPolicyTests: XCTestCase {
         function setInterval(fn, ms) { __intervals.push({ fn: fn, ms: ms }); return __intervals.length; }
         function clearInterval(id) {}
         var player = {
-          clientWidth: 500, levels: ['hd360', 'hd720', 'hd1080'], setCalls: [],
+          clientWidth: 500, levels: ['medium', 'large', 'hd720', 'hd1080'], setCalls: [],
           videoObj: { currentSrc: 'blob:video-1' },
           querySelector: function(sel) { return sel === 'video' ? this.videoObj : null; },
           getAvailableQualityLevels: function() { return this.levels; },
@@ -461,7 +461,7 @@ final class MediaPolicyTests: XCTestCase {
     func testAutoQualityAdjustsByPlayerWidthWithoutFightingManualChoice() throws {
         let context = try makeAutoQualityContext()
         try evaluate(WebViewScripts.autoQualityScript(enabled: true), in: context)
-        XCTAssertEqual(try evaluate("JSON.stringify(player.setCalls)", in: context).toString(), "[\"hd360\"]")
+        XCTAssertEqual(try evaluate("JSON.stringify(player.setCalls)", in: context).toString(), "[\"large\"]")
         XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 1)
 
         // 同じサイズ区分では再指定しない（手動変更を上書きしない）。
@@ -469,14 +469,17 @@ final class MediaPolicyTests: XCTestCase {
         XCTAssertEqual(try evaluate("player.setCalls.length", in: context).toInt32(), 0)
 
         try evaluate("player.clientWidth = 900; window.__tsvAutoQualityAPI.apply();", in: context)
-        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd720")
-        try evaluate("player.clientWidth = 1600; window.__tsvAutoQualityAPI.apply();", in: context)
-        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd720,hd1080")
+        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "")
+        try evaluate("player.clientWidth = 1279; window.__tsvAutoQualityAPI.apply();", in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "")
+        try evaluate("player.clientWidth = 1280; window.__tsvAutoQualityAPI.apply();", in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd1080")
+        try evaluate("player.clientWidth = 800; window.__tsvAutoQualityAPI.apply();", in: context)
+        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd1080,large")
 
         // SPA 遷移で動画が変わり同じサイズ区分のままでも画質を適用し直す。
         try evaluate("player.videoObj.currentSrc = 'blob:video-2'; window.__tsvAutoQualityAPI.apply();", in: context)
-        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd720,hd1080,hd1080")
-        // 非表示テストでは新しい動画の分を含めた回数を基準に確認する。
+        XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd1080,large,large")
         try evaluate("player.setCalls = [];", in: context)
 
         // 非表示中は切り替えない。
@@ -500,7 +503,7 @@ final class MediaPolicyTests: XCTestCase {
         let context = try makeAutoQualityContext()
         try evaluate("""
         player.clientWidth = 1600;
-        player.levels = ['hd480', 'hd720'];
+        player.levels = ['large', 'hd720'];
         """, in: context)
         try evaluate(WebViewScripts.autoQualityScript(enabled: true), in: context)
         XCTAssertEqual(try evaluate("player.setCalls.join(',')", in: context).toString(), "hd720")

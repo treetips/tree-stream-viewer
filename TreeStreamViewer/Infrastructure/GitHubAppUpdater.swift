@@ -271,9 +271,43 @@ nonisolated public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable
 
     // MARK: - 配置・起動・復元
 
+    /// 現在のプロセスが完全に終了してから新しいアプリを開くよう外部シェルへ予約する。
+    /// 旧プロセスが生きたまま `open -n` すると二重起動になるため、起動自体は呼び出し元の終了後に行わせる。
+    /// 予約スクリプトの起動に失敗した場合は例外を投げ、呼び出し元で旧アプリの復元に回せるようにする。
     public func launchApp(_ app: URL) throws {
-        try Self.runCommand("/usr/bin/open", ["-n", app.path], language: language)
+        // 予約後に open が失敗しても気づけないため、予約前にバンドルと実行ファイルの存在を検証する。
+        let executable = app.appendingPathComponent("Contents/MacOS/\(app.deletingPathExtension().lastPathComponent)")
+        guard FileManager.default.fileExists(atPath: app.path),
+              FileManager.default.isExecutableFile(atPath: executable.path) else {
+            throw AppUpdaterError.message(localizedString(.を実行できません("/usr/bin/open", "起動対象のアプリが見つかりません: \(app.path)"), locale: appLocale(for: language)))
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = [
+            "-c", Self.relaunchScript, "tsv-relaunch",
+            String(ProcessInfo.processInfo.processIdentifier), app.path,
+        ]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            throw AppUpdaterError.message(localizedString(.を実行できません("/bin/sh", error.localizedDescription), locale: appLocale(for: language)))
+        }
     }
+
+    /// 第1引数（$1）の PID が消えるまで待ってから第2引数（$2）のアプリを開くスクリプト。
+    /// パスはシェル文字列へ埋め込まず位置パラメータで渡して引用符や空白の影響を防ぐ。
+    /// 万が一の残留に備えて待機は最大10秒で打ち切る。
+    static let relaunchScript = """
+    n=0
+    while kill -0 "$1" 2>/dev/null && [ "$n" -lt 100 ]; do
+      sleep 0.1
+      n=$((n + 1))
+    done
+    exec /usr/bin/open -n "$2"
+    """
 
     public func restore(_ placement: AppPlacement) throws {
         try Self.restorePlacement(placement, language: language)
