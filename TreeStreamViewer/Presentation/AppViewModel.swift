@@ -553,28 +553,39 @@ public final class AppViewModel: ObservableObject {
     /// 配信予定時間の順にサブタブを並び替える。昇順は早く始まる順、降順は遅く始まる順。
     /// 時刻を取得できないタブは元の順序を保ったまま末尾に残し、件数を警告に表示する。
     public func sortSubtabsByScheduledStart(ascending: Bool) async {
-        guard !isSortingSubtabs, subtabs.count >= 2 else { return }
+        guard !isSortingSubtabs, !isOpeningTodaysStreams, subtabs.count >= 2 else { return }
         isSortingSubtabs = true
         defer { isSortingSubtabs = false }
-        let ids = subtabs
-        let targets = ids.compactMap { id in pane(id: id).map { (id: id, pane: $0) } }
-        var startTimes: [PaneId: Date] = [:]
+        let startTimes = await scheduledStartTimes(for: subtabs)
+        applySubtabSort(startTimes: startTimes, ascending: ascending)
+    }
+
+    /// 指定したサブタブの配信予定時間を並列で取得する。既知の開始時刻は再取得せずそのまま使う。
+    private func scheduledStartTimes(for ids: [PaneId], known: [PaneId: Date] = [:]) async -> [PaneId: Date] {
+        let targets = ids.filter { known[$0] == nil }.compactMap { id in pane(id: id).map { (id: id, pane: $0) } }
+        var startTimes = known
         await withTaskGroup(of: (PaneId, Date?).self) { group in
             for target in targets {
                 group.addTask {
                     (target.id, await target.pane.scheduledStartTime())
                 }
             }
-            for await (id, date) in group {
-                if let date { startTimes[id] = date }
+            for await (id, date) in group where date != nil {
+                startTimes[id] = date
             }
         }
+        return startTimes
+    }
+
+    /// 取得済みの開始時刻で現在のサブタブを並び替える。手動の並び替えでは時刻不明のタブがあれば警告する。
+    private func applySubtabSort(startTimes: [PaneId: Date], ascending: Bool, warnsWhenUnknown: Bool = true) {
         // 取得中にユーザーがタブを閉じる・追加する・並び替えた場合に備え、書き戻し時点の現在の並びを基準にする。
         let sorted = sortedSubtabsByStartTime(subtabs, startTimes: startTimes, ascending: ascending)
         if sorted != subtabs {
             subtabs = sorted
             saveSession()
         }
+        guard warnsWhenUnknown else { return }
         let unknownCount = subtabs.filter { startTimes[$0] == nil }.count
         if unknownCount > 0 {
             warningMessage = localized(.件の開始時刻を取得できませんでした取得できたタブのみを並び替えています(unknownCount))
@@ -584,7 +595,7 @@ public final class AppViewModel: ObservableObject {
     /// 購読フィードから今日のライブ配信と配信予定を取得し、未オープンのものをサブタブとして開く。
     /// 取得元には開いているYouTubeページのログインセッションを使う。
     public func openTodaysStreams() async {
-        guard !isOpeningTodaysStreams else { return }
+        guard !isOpeningTodaysStreams, !isSortingSubtabs else { return }
         guard let source = youtubeSourcePane else {
             warningMessage = localized(.今日の配信を一括で開くにはYouTubeのページを開いてください)
             return
@@ -604,12 +615,19 @@ public final class AppViewModel: ObservableObject {
                 warningMessage = localized(.今日の配信はすでにすべて開いています)
                 return
             }
-            var firstID: PaneId?
+            var knownStartTimes: [PaneId: Date] = [:]
+            var firstNewID: PaneId?
             for stream in sortedYouTubeStreamsByStartDescending(newStreams) {
                 let id = createSubtab(url: "https://www.youtube.com/watch?v=\(stream.videoID)")
-                if firstID == nil { firstID = id }
+                if firstNewID == nil { firstNewID = id }
+                if let startsAt = stream.startsAt { knownStartTimes[id] = startsAt }
             }
-            if let firstID { activatePane(firstID, focus: true) }
+            // 開始時刻の取得前に新規タブをアクティブにし、取得完了後にフォーカスを奪わないようにする。
+            if let firstNewID { activatePane(firstNewID, focus: true) }
+            // 既存のサブタブと新しく開いたサブタブを合わせて配信予定時間の降順に並べる。
+            // 通常ページなど開始時刻が取れないタブが混ざるのは正常なため、警告は出さない。
+            let startTimes = await scheduledStartTimes(for: subtabs, known: knownStartTimes)
+            applySubtabSort(startTimes: startTimes, ascending: false, warnsWhenUnknown: false)
         case .failure(.notSignedIn):
             warningMessage = localized(.youTubeにログインしてください)
         case .failure:

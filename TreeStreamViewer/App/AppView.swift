@@ -68,6 +68,7 @@ public struct AppView: View {
     @State private var pendingAddressSelectAll = false
     @State private var subtabDropTarget: SubtabDropTarget?
     @State private var showingSortMenu = false
+    @State private var showingBulkActionMenu = false
     @Environment(\.colorScheme) private var colorScheme
 
     public init(viewModel: AppViewModel) {
@@ -197,9 +198,8 @@ public struct AppView: View {
             HStack(spacing: 4) {
                 pinnedChips
                 groupChip
-                addTabButton(compact: true, id: "add-tab")
+                bulkActionDropdown
                 sortDropdown
-                openTodaysStreamsButton
                 commonToolbar
                 WindowDragRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: 24)
@@ -228,7 +228,6 @@ public struct AppView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 24)
                     }
-                    iconButton(systemImage: "plus", help: .urlからタブを一括追加) { viewModel.showingAddTabDialog = true }
                     subtabColumnSlider
                 }
                 .padding(.horizontal, 8)
@@ -418,23 +417,63 @@ public struct AppView: View {
         }
     }
 
-    private func addTabButton(compact: Bool, id: String) -> some View {
+    private var addTabButton: some View {
         Button(.urlからタブを一括追加) {
             viewModel.showingAddTabDialog = true
         }
         .buttonStyle(.borderless)
-        .font(compact ? .body : .title3)
+        .font(.title3)
         .foregroundStyle(Color.primary)
         .padding(.horizontal, 10)
-        .padding(.vertical, compact ? 3 : 6)
+        .padding(.vertical, 6)
         .toolbarPill(borderColor: Color.primary.opacity(0.2))
-        .id(id)
     }
 
-    /// サブタブを配信予定時間順に並び替えるプルダウン。一括追加ボタンの右に置く。
-    /// 一括追加ボタンと同じピル調で描き、タブバー内のボタンと統一感のあるガラス枠にする。
+    /// URLからの一括追加と今日の配信の一括オープンをまとめたプルダウン。
+    private var bulkActionDropdown: some View {
+        let isBusy = viewModel.isOpeningTodaysStreams
+        return Button {
+            showingBulkActionMenu = true
+        } label: {
+            HStack(spacing: 4) {
+                if isBusy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "square.stack.3d.down.right")
+                }
+                Text(viewModel.localized(.一括操作))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9))
+            }
+            .font(.body)
+            .foregroundStyle(isBusy ? Color.primary.opacity(0.35) : Color.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+        }
+        .buttonStyle(.borderless)
+        .toolbarPill(borderColor: isBusy ? Color.primary.opacity(0.08) : Color.primary.opacity(0.2),
+                     isInteractive: !isBusy)
+        .help(.一括操作)
+        .popover(isPresented: $showingBulkActionMenu, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
+                menuItem(.urlからタブを一括追加) {
+                    showingBulkActionMenu = false
+                    viewModel.showingAddTabDialog = true
+                }
+                menuItem(.今日の配信を一括で開く, disabled: isBusy || viewModel.isSortingSubtabs) {
+                    showingBulkActionMenu = false
+                    Task { await viewModel.openTodaysStreams() }
+                }
+            }
+            .padding(8)
+            .environment(\.locale, viewModel.locale)
+        }
+    }
+
+    /// サブタブを配信予定時間順に並び替えるプルダウン。一括操作プルダウンの右に置く。
+    /// 一括操作プルダウンと同じピル調で描き、タブバー内のボタンと統一感のあるガラス枠にする。
     private var sortDropdown: some View {
-        let isDisabled = viewModel.subtabs.count < 2 || viewModel.isSortingSubtabs
+        let isDisabled = viewModel.subtabs.count < 2 || viewModel.isSortingSubtabs || viewModel.isOpeningTodaysStreams
         return Button {
             showingSortMenu = true
         } label: {
@@ -462,54 +501,35 @@ public struct AppView: View {
             // ポップオーバー内は親のロケールが伝わらない場合があるため、明示的に設定する。
             // 幅は固定せず、言語ごとに内容の長さへ追従させる。
             VStack(alignment: .leading, spacing: 2) {
-                sortMenuItem(.配信予定時間の昇順で並び替え, ascending: true)
                 sortMenuItem(.配信予定時間の降順で並び替え, ascending: false)
+                sortMenuItem(.配信予定時間の昇順で並び替え, ascending: true)
             }
             .padding(8)
             .environment(\.locale, viewModel.locale)
         }
     }
 
-    /// 購読フィードから今日の配信をまとめてサブタブで開くボタン。並び替えプルダウンの右隣に置く。
-    private var openTodaysStreamsButton: some View {
-        let isBusy = viewModel.isOpeningTodaysStreams
-        return Button {
-            Task { await viewModel.openTodaysStreams() }
-        } label: {
-            HStack(spacing: 4) {
-                if isBusy {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "play.rectangle.on.rectangle")
-                }
-                Text(.今日の配信を一括で開く)
-            }
-            .font(.body)
-            .foregroundStyle(isBusy ? Color.primary.opacity(0.35) : Color.primary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-        }
-        .buttonStyle(.borderless)
-        .toolbarPill(borderColor: isBusy ? Color.primary.opacity(0.08) : Color.primary.opacity(0.2),
-                     isInteractive: !isBusy)
-        .disabled(isBusy)
-        .help(.購読チャンネルの今日のライブ配信と配信予定をまとめて開く)
-    }
-
-    private func sortMenuItem(_ title: LocalizedStringResource, ascending: Bool) -> some View {
-        Button {
-            showingSortMenu = false
-            Task { await viewModel.sortSubtabsByScheduledStart(ascending: ascending) }
-        } label: {
+    private func menuItem(_ title: LocalizedStringResource, disabled: Bool = false,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             // 言語設定に合わせて明示的に解決する。幅は固定せず言語ごとの長さに追従させる。
             Text(viewModel.localized(title))
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(disabled ? Color.primary.opacity(0.35) : Color.primary)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(disabled)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
+    }
+
+    private func sortMenuItem(_ title: LocalizedStringResource, ascending: Bool) -> some View {
+        menuItem(title) {
+            showingSortMenu = false
+            Task { await viewModel.sortSubtabsByScheduledStart(ascending: ascending) }
+        }
     }
 
     private var commonToolbar: some View {
@@ -825,7 +845,7 @@ public struct AppView: View {
         if viewModel.panes.isEmpty {
             ZStack {
                 Color(nsColor: .underPageBackgroundColor)
-                addTabButton(compact: false, id: "add-tab-empty")
+                addTabButton
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

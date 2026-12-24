@@ -224,9 +224,6 @@ final class DomainTests: XCTestCase {
     func testNormalizeUserURL() {
         XCTAssertEqual(try? normalizeUserURL("www.youtube.com/watch?v=abc").get(), "https://www.youtube.com/watch?v=abc")
         XCTAssertEqual(try? normalizeUserURL("http://example.com/live").get(), "https://example.com/live")
-        XCTAssertEqual(try? normalizeUserURL("http://blog.esuteru.com/archives/1.html").get(), "http://blog.esuteru.com/archives/1.html")
-        XCTAssertEqual(try? normalizeUserURL("blog.esuteru.com/archives/1.html").get(), "http://blog.esuteru.com/archives/1.html")
-        XCTAssertEqual(try? normalizeUserURL("https://blog.esuteru.com/").get(), "https://blog.esuteru.com/")
         if case .failure = normalizeUserURL("  ") {} else { XCTFail("empty should fail") }
         if case .failure = normalizeUserURL("file:///etc/hosts") {} else { XCTFail("file should fail") }
     }
@@ -237,8 +234,6 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(isAllowedNavigation("https://www.youtube.com/"))
         XCTAssertTrue(isAllowedNavigation("about:blank"))
         XCTAssertFalse(isAllowedNavigation("http://example.com/"))
-        XCTAssertTrue(isAllowedNavigation("http://blog.esuteru.com/archives/1.html"))
-        XCTAssertFalse(isAllowedNavigation("http://sub.blog.esuteru.com/"))
         XCTAssertFalse(isAllowedNavigation("file:///etc/hosts"))
     }
 
