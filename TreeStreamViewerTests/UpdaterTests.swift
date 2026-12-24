@@ -64,6 +64,14 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(GitHubAppUpdater.findAppBundle(in: root)?.resolvingSymlinksInPath().path, app.resolvingSymlinksInPath().path)
     }
 
+    func testRelaunchScriptWaitsForProcessExitBeforeOpening() {
+        let script = GitHubAppUpdater.relaunchScript
+        XCTAssertTrue(script.contains("kill -0 \"$1\""))
+        XCTAssertTrue(script.contains("/usr/bin/open -n \"$2\""))
+        // 待機の上限を設け、無限に残るヘルパーにならないこと。
+        XCTAssertTrue(script.contains("\"$n\" -lt 100"))
+    }
+
     func testAppBundleForExecutable() {
         let exe = URL(fileURLWithPath: "/Applications/TreeStreamViewer.app/Contents/MacOS/TreeStreamViewer")
         XCTAssertEqual(GitHubAppUpdater.appBundle(forExecutable: exe)?.lastPathComponent, "TreeStreamViewer.app")

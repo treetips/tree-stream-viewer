@@ -799,7 +799,7 @@ nonisolated public enum WebViewScripts {
     """
 
     /// YouTube の動画画質をプレーヤーの表示幅に応じて切り替えるスクリプト。
-    /// 表示幅が 640px 未満なら 360p、1280px 未満なら 720p、それ以上なら 1080p を候補にし、
+    /// 表示幅が 1280px 未満なら 480p（`large`）、それ以上なら 1080p（`hd1080`）を候補にし、
     /// その動画で利用できる近い画質へ切り替える。サイズ区分が変わったときだけ画質を指定し、
     /// ユーザーが手動で選び直した画質を3秒ごとに上書きしないようにする。無効化時は画質を既定（自動）へ戻す。
     public static func autoQualityScript(enabled: Bool) -> String {
@@ -809,12 +809,12 @@ nonisolated public enum WebViewScripts {
           const enabled = \(enabledFlag);
           if (window.__tsvAutoQualityAPI) { window.__tsvAutoQualityAPI.update(enabled); return; }
           const isYouTube = /(^|\\.)youtube\\.|youtu\\.be/.test(location.hostname);
-          const order = ['hd2160','hd1440','hd1080','hd720','hd480','hd360','hd240','hd144'];
+          const order = ['highres','hd2160','hd1440','hd1080','hd720','large','medium','small','tiny','auto'];
           let desired = enabled;
           let timer = null;
           let lastApplied = null;
           let lastVideoKey = null;
-          const targetForWidth = (w) => { if (w < 640) return 'hd360'; if (w < 1280) return 'hd720'; return 'hd1080'; };
+          const targetForWidth = (w) => { return w < 1280 ? 'large' : 'hd1080'; };
           const pickQuality = (preferred, available) => {
             if (!available || !available.length) return preferred;
             if (available.indexOf(preferred) >= 0) return preferred;

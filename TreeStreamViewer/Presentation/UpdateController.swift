@@ -264,7 +264,7 @@ public final class UpdateController: ObservableObject {
         startAppInstall()
     }
 
-    /// 配置済みの新しいアプリを起動し、現在のプロセスを終了する。
+    /// 配置済みの新しいアプリの起動を予約し（旧プロセス終了後に起動する）、現在のプロセスを終了する。
     public func relaunch(onQuit: (() -> Void)? = nil) {
         guard case let .installed(app, rollback) = state else { return }
         do {
@@ -289,7 +289,8 @@ public final class UpdateController: ObservableObject {
     }
 
     /// シートやモーダルを表示したままだと `terminate` が無視されて旧プロセスが残るため、
-    /// それらを閉じてから次の実行ループで終了する。
+    /// それらを閉じてから次の実行ループで終了する。万が一 `terminate` が拒否・無視されても
+    /// 旧プロセスが残り続けて新しいアプリと二重起動しないよう、一定時間後にプロセスを強制終了する。
     private func terminateAfterClosingSheets() {
         let application = NSApplication.shared
         for window in application.windows {
@@ -302,6 +303,18 @@ public final class UpdateController: ObservableObject {
         }
         DispatchQueue.main.async {
             application.terminate(nil)
+        }
+        // 通常終了できた場合はその前にプロセスが消えるため実行されない。
+        // メインスレッドがモーダルループ等で止まっていても確実に終わるよう別キューで予約する。
+        // terminate が無視された状況では applicationWillTerminate も走らないため、強制終了前に
+        // メインスレッドでセッション保存を実行してから終了する。通常終了の処理時間を考慮し余裕を持たせる。
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 5.0) {
+            DispatchQueue.main.sync {
+                if let delegate = NSApplication.shared.delegate as? AppDelegate {
+                    delegate.viewModel.persistSession()
+                }
+            }
+            exit(0)
         }
     }
 
