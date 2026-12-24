@@ -45,6 +45,13 @@ public final class TabPane: ObservableObject, Identifiable {
     /// このペインへ適用するユーザーCSS一覧（ViewModelから設定される）。
     public var userCSSStyles: [UserCSSStyle] = []
 
+    /// YouTube の動画画質をタブのサイズに応じて自動調整するか（ViewModelから設定される）。
+    public var youtubeAutoQualityBySizeEnabled: Bool = false {
+        didSet {
+            if youtubeAutoQualityBySizeEnabled != oldValue { applyAutoQuality() }
+        }
+    }
+
     /// ページ内検索バーを表示しているか。
     @Published public var isFindBarVisible: Bool = false
     /// 検索バーの入力欄へフォーカスを移すための更新トークン。
@@ -69,6 +76,8 @@ public final class TabPane: ObservableObject, Identifiable {
     /// 生成済みのネイティブビュー。SwiftUI が一時的に破棄しても再生成せず再利用するため強く保持する。
     public private(set) var webView: WKWebView?
     var pendingNavigationURL: String?
+    /// 非表示などの理由で再生を保留しているか。読み込み完了時にも適用する。
+    public private(set) var isPlaybackSuspended: Bool = false
 
     public init(id: PaneId, initialURL: String, isPinned: Bool) {
         self.id = id
@@ -323,9 +332,31 @@ public final class TabPane: ObservableObject, Identifiable {
         guard let webView else { return }
         evaluateMediaPolicy(on: webView)
         evaluateUserCSS(on: webView)
+        applyAutoQuality()
+        if isPlaybackSuspended {
+            webView.evaluateJavaScript(WebViewScripts.playbackSuspensionScript(suspended: true), completionHandler: nil)
+        }
         if isFindBarVisible, !findQuery.isEmpty {
             performFind(backwards: false, reset: true)
         }
+    }
+
+    /// 非表示ペインの動画再生を一時停止・再開する。状態が変わるときだけページへ通知する。
+    public func setPlaybackSuspended(_ suspended: Bool) {
+        guard isPlaybackSuspended != suspended else { return }
+        isPlaybackSuspended = suspended
+        webView?.evaluateJavaScript(WebViewScripts.playbackSuspensionScript(suspended: suspended), completionHandler: nil)
+    }
+
+    private func applyAutoQuality() {
+        webView?.evaluateJavaScript(
+            WebViewScripts.autoQualityScript(enabled: youtubeAutoQualityBySizeEnabled),
+            completionHandler: nil)
+    }
+
+    /// 非アクティブなタイルの動画プレーヤー外アニメーションを止めるかどうかを適用する。
+    public func applyInactiveTileAnimationPause(_ paused: Bool) {
+        webView?.evaluateJavaScript(WebViewScripts.tileAnimationPauseScript(paused: paused), completionHandler: nil)
     }
 
     /// 現在のユーザーCSSをページへ再適用する。

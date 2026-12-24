@@ -57,11 +57,14 @@ nonisolated public struct AppSettings: Codable, Equatable {
     public var hoverPreviewAudioEnabled: Bool
     /// サブタブが横に何個並んだら改行するか。
     public var subtabColumns: Int
+    /// YouTube の動画画質をタブの表示サイズに応じて自動調整するか。
+    public var youtubeAutoQualityBySizeEnabled: Bool
 
     public init(pinnedURLs: [String] = [], appearanceIndex: Int = 0, fontSizeIndex: Int = 1, languageIndex: Int = 1,
                 windowBorderEnabled: Bool = true,
                 hoverPreviewEnabled: Bool = true, hoverPreviewAudioEnabled: Bool = false,
-                subtabColumns: Int = defaultSubtabColumns) {
+                subtabColumns: Int = defaultSubtabColumns,
+                youtubeAutoQualityBySizeEnabled: Bool = false) {
         self.pinnedURLs = pinnedURLs
         self.appearanceIndex = appearanceIndex
         self.fontSizeIndex = fontSizeIndex
@@ -70,6 +73,7 @@ nonisolated public struct AppSettings: Codable, Equatable {
         self.hoverPreviewEnabled = hoverPreviewEnabled
         self.hoverPreviewAudioEnabled = hoverPreviewAudioEnabled
         self.subtabColumns = subtabColumns
+        self.youtubeAutoQualityBySizeEnabled = youtubeAutoQualityBySizeEnabled
     }
 
     /// 表示言語の選択。
@@ -84,6 +88,7 @@ nonisolated public struct AppSettings: Codable, Equatable {
         case hoverPreviewEnabled = "hover_preview_enabled"
         case hoverPreviewAudioEnabled = "hover_preview_audio_enabled"
         case subtabColumns = "subtab_columns"
+        case youtubeAutoQualityBySizeEnabled = "youtube_auto_quality_by_size_enabled"
     }
 
     public init(from decoder: Decoder) throws {
@@ -96,6 +101,7 @@ nonisolated public struct AppSettings: Codable, Equatable {
         hoverPreviewEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewEnabled) ?? true
         hoverPreviewAudioEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewAudioEnabled) ?? false
         subtabColumns = try c.decodeIfPresent(Int.self, forKey: .subtabColumns) ?? defaultSubtabColumns
+        youtubeAutoQualityBySizeEnabled = try c.decodeIfPresent(Bool.self, forKey: .youtubeAutoQualityBySizeEnabled) ?? false
     }
 
     /// URLをピン留め一覧へ追加する。重複は無視する。

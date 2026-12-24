@@ -2,6 +2,7 @@
 
 import AppKit
 import Foundation
+import QuartzCore
 import SwiftUI
 import WebKit
 
@@ -9,6 +10,102 @@ import WebKit
 /// WKWebView の既定の表記には Version と Safari のトークンが無く、Google のログインで
 /// 埋め込みブラウザとみなされて拒否される。エンジンと一致する Safari の表記を使う。
 nonisolated public let webViewUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"
+
+/// 広告配信ドメインへのサードパーティのサブリソース要求を遮断するルール。
+/// resource-type から document と popup を外し、load-type は third-party 限定にすることで、
+/// メインフレームのページ遷移やログイン遷移を遮断しない。
+/// 映像・音声の配信ドメイン（googlevideo.com 等）も対象外にし、広告配信ドメインだけを対象にする。
+nonisolated public enum AdBlockContentRules {
+    /// コンパイル済みルールの保存識別子。ルール内容を変更したら末尾のバージョンを上げる。
+    public static let identifier = "tree-stream-viewer-adblock-v1"
+
+    /// WebKit のコンテンツルール正規表現はグループの ? 量化子を拒否するため、単純な式を列挙する。
+    private static let hostPatterns = [
+        #"^https?://doubleclick\.net/"#,
+        #"^https?://[^/]+\.doubleclick\.net/"#,
+        #"^https?://googlesyndication\.com/"#,
+        #"^https?://[^/]+\.googlesyndication\.com/"#,
+        #"^https?://adservice\.google\.[^/]+/"#,
+        #"^https?://[^/]+\.adservice\.google\.[^/]+/"#,
+    ]
+
+    public static var encodedJSON: String {
+        let entries: [[String: Any]] = hostPatterns.map { pattern in
+            [
+                "trigger": [
+                    "url-filter": pattern,
+                    "load-type": ["third-party"],
+                    "resource-type": ["style-sheet", "script", "font", "media", "svg-document", "raw", "image", "other"],
+                ],
+                "action": ["type": "block"],
+            ]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: entries),
+              let json = String(data: data, encoding: .utf8) else { return "[]" }
+        return json
+    }
+}
+
+/// 広告ブロック用のコンテンツルールリストを一度だけ取得・コンパイルし、各 WebView へ適用する。
+/// 保存済みのコンパイル結果があれば再コンパイルせずに読み込む。コンテンツコントローラは弱参照で保持する。
+@MainActor
+public final class AdBlockContentRuleProvider {
+    public static let shared = AdBlockContentRuleProvider()
+    public private(set) var ruleList: WKContentRuleList?
+    private var isLoading = false
+    private var targets: [WeakControllerBox] = []
+
+    private final class WeakControllerBox {
+        weak var controller: WKUserContentController?
+        init(_ controller: WKUserContentController) { self.controller = controller }
+    }
+
+    private init() {}
+
+    public func register(controller: WKUserContentController) {
+        prepare()
+        targets.removeAll { $0.controller == nil }
+        guard !targets.contains(where: { $0.controller === controller }) else { return }
+        targets.append(WeakControllerBox(controller))
+        if let ruleList {
+            controller.add(ruleList)
+        }
+    }
+
+    private func prepare() {
+        guard ruleList == nil, !isLoading, let store = WKContentRuleListStore.default() else { return }
+        isLoading = true
+        store.lookUpContentRuleList(forIdentifier: AdBlockContentRules.identifier) { [weak self] existing, _ in
+            if let existing {
+                Task { @MainActor [weak self] in self?.finish(with: existing) }
+                return
+            }
+            store.compileContentRuleList(
+                forIdentifier: AdBlockContentRules.identifier,
+                encodedContentRuleList: AdBlockContentRules.encodedJSON
+            ) { [weak self] compiled, error in
+                if let error { NSLog("[adblock] rule compile failed: %@", error.localizedDescription) }
+                Task { @MainActor [weak self] in
+                    if let compiled {
+                        self?.finish(with: compiled)
+                    } else {
+                        self?.isLoading = false
+                    }
+                }
+            }
+        }
+    }
+
+    private func finish(with list: WKContentRuleList) {
+        ruleList = list
+        isLoading = false
+        targets = targets.filter { box in
+            guard let controller = box.controller else { return false }
+            controller.add(list)
+            return true
+        }
+    }
+}
 
 /// ページへ注入するスクリプトとミュート適用スクリプト。
 nonisolated public enum WebViewScripts {
@@ -58,14 +155,15 @@ nonisolated public enum WebViewScripts {
     };
     let themeTimer = null;
     const scheduleThemeColor = () => {
-        if (themeTimer !== null) return;
-        themeTimer = setTimeout(() => { themeTimer = null; sendThemeColor(); }, 100);
+        if (document.hidden || themeTimer !== null) return;
+        themeTimer = setTimeout(() => { themeTimer = null; if (!document.hidden) sendThemeColor(); }, 100);
     };
     document.addEventListener('DOMContentLoaded', () => {
         sendThemeColor();
         if (window.MutationObserver && document.head) {
             new MutationObserver(scheduleThemeColor).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content', 'media'] });
         }
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleThemeColor(); });
         setTimeout(sendThemeColor, 1000);
     });
     window.addEventListener('load', sendThemeColor);
@@ -511,7 +609,7 @@ nonisolated public enum WebViewScripts {
         const applyAll = () => { const p = window.__tsvMediaPolicy; const videos = Array.from(document.querySelectorAll('video')); if (!isYouTube) { if (!videos.length) return; const area = (v) => v.clientWidth * v.clientHeight; const main = videos.reduce((a, b) => area(b) > area(a) ? b : a); videos.forEach((v) => { try { const targetMuted = v === main && area(v) > 0 ? p.paneMuted : true; if (v.muted !== targetMuted) v.muted = targetMuted; } catch (e) {} }); return; } videos.forEach(applyOne); let st = document.getElementById('__tsvHoverCss'); const hn = (document.querySelector('[nonce]') || {}).nonce || ''; if (st && hn && st.nonce !== hn) { st.remove(); st = null; } if (!p.hoverVideo && !st) { const el = document.createElement('style'); el.id = '__tsvHoverCss'; if (hn) el.nonce = hn; el.textContent = '#preview-container{display:none!important}#thumbnail video{display:none!important}'; (document.head || document.documentElement).appendChild(el); } else if (p.hoverVideo && st) { st.remove(); } };
         window.__tsvMediaPolicyAPI = { applyAll, applyOne };
         applyAll();
-        if (!window.__tsvMediaGuard) { window.__tsvMediaGuard = true; let mediaScheduled = { value: false }; new MutationObserver((mutations) => { if (mediaScheduled.value) return; const hasVideo = mutations.some((m) => Array.from(m.addedNodes).some((n) => n.nodeName === 'VIDEO' || (n.querySelector && n.querySelector('video')))); if (!hasVideo) return; mediaScheduled.value = true; setTimeout(() => { mediaScheduled.value = false; applyAll(); }, 50); }).observe(document.documentElement, { childList: true, subtree: true }); const handleMediaEvent = (e) => { if (!(e.target instanceof HTMLVideoElement)) return; if (isYouTube) applyOne(e.target); else applyAll(); }; ['play', 'playing', 'volumechange'].forEach((name) => document.addEventListener(name, handleMediaEvent, true)); const blockHover = (e) => { if (!window.__tsvMediaPolicy.hoverVideo && e.target.closest && e.target.closest('#thumbnail')) e.stopPropagation(); }; document.addEventListener('mouseover', blockHover, true); document.addEventListener('mouseenter', blockHover, true); setInterval(applyAll, 2000); } }
+        if (!window.__tsvMediaGuard) { window.__tsvMediaGuard = true; let mediaScheduled = { value: false }; const addedHasVideo = (m) => { const list = m.addedNodes; for (let i = 0; i < list.length; i++) { const n = list[i]; if (n.nodeName === 'VIDEO' || (n.querySelector && n.querySelector('video'))) return true; } return false; }; new MutationObserver((mutations) => { if (mediaScheduled.value || document.hidden) return; let hasVideo = false; for (let i = 0; i < mutations.length; i++) { if (addedHasVideo(mutations[i])) { hasVideo = true; break; } } if (!hasVideo) return; mediaScheduled.value = true; setTimeout(() => { mediaScheduled.value = false; if (!document.hidden) applyAll(); }, 50); }).observe(document.documentElement, { childList: true, subtree: true }); document.addEventListener('visibilitychange', () => { if (!document.hidden) applyAll(); }); const handleMediaEvent = (e) => { if (!(e.target instanceof HTMLVideoElement)) return; if (isYouTube) applyOne(e.target); else applyAll(); }; ['play', 'playing', 'volumechange'].forEach((name) => document.addEventListener(name, handleMediaEvent, true)); const blockHover = (e) => { if (!window.__tsvMediaPolicy.hoverVideo && e.target.closest && e.target.closest('#thumbnail')) e.stopPropagation(); }; document.addEventListener('mouseover', blockHover, true); document.addEventListener('mouseenter', blockHover, true); setInterval(() => { if (!document.hidden) applyAll(); }, 2000); } }
         """
     }
     /// 長時間再生のバッファ肥大化と再生停滞を緩和するメンテナンススクリプト。
@@ -536,7 +634,7 @@ nonisolated public enum WebViewScripts {
 
       const forgetMediaSource = (ms) => {
         if (!ms) return;
-        for (const [sb, owner] of Array.from(bufferOwners.entries())) {
+        for (const [sb, owner] of bufferOwners) {
           if (owner === ms) bufferOwners.delete(sb);
         }
         const url = mediaSourceURLs.get(ms);
@@ -546,7 +644,7 @@ nonisolated public enum WebViewScripts {
 
       const cleanupClosed = () => {
         const owners = new Set(bufferOwners.values());
-        for (const ms of Array.from(owners)) {
+        for (const ms of owners) {
           if (!ms || ms.readyState === 'closed') forgetMediaSource(ms);
         }
       };
@@ -603,11 +701,12 @@ nonisolated public enum WebViewScripts {
 
       const prune = () => {
         try {
+          if (document.hidden) return;
           cleanupClosed();
           if (!bufferOwners.size) return;
           const videos = Array.from(document.querySelectorAll('video'));
           if (!videos.length) return;
-          for (const [sb, ms] of Array.from(bufferOwners.entries())) {
+          for (const [sb, ms] of bufferOwners) {
             try {
               if (ms.readyState !== 'open' || sb.updating) continue;
               const v = findVideoFor(ms, videos);
@@ -676,6 +775,7 @@ nonisolated public enum WebViewScripts {
 
       const checkStall = () => {
         try {
+          if (document.hidden) return;
           const v = pickMainVideo(Array.from(document.querySelectorAll('video')));
           if (!v || v.paused || v.ended || v.seeking || !v.currentSrc) {
             stallMs = 0;
@@ -698,6 +798,121 @@ nonisolated public enum WebViewScripts {
     })();
     """
 
+    /// YouTube の動画画質をプレーヤーの表示幅に応じて切り替えるスクリプト。
+    /// 表示幅が 640px 未満なら 360p、1280px 未満なら 720p、それ以上なら 1080p を候補にし、
+    /// その動画で利用できる近い画質へ切り替える。サイズ区分が変わったときだけ画質を指定し、
+    /// ユーザーが手動で選び直した画質を3秒ごとに上書きしないようにする。無効化時は画質を既定（自動）へ戻す。
+    public static func autoQualityScript(enabled: Bool) -> String {
+        let enabledFlag = enabled ? "true" : "false"
+        return """
+        (() => {
+          const enabled = \(enabledFlag);
+          if (window.__tsvAutoQualityAPI) { window.__tsvAutoQualityAPI.update(enabled); return; }
+          const isYouTube = /(^|\\.)youtube\\.|youtu\\.be/.test(location.hostname);
+          const order = ['hd2160','hd1440','hd1080','hd720','hd480','hd360','hd240','hd144'];
+          let desired = enabled;
+          let timer = null;
+          let lastApplied = null;
+          let lastVideoKey = null;
+          const targetForWidth = (w) => { if (w < 640) return 'hd360'; if (w < 1280) return 'hd720'; return 'hd1080'; };
+          const pickQuality = (preferred, available) => {
+            if (!available || !available.length) return preferred;
+            if (available.indexOf(preferred) >= 0) return preferred;
+            const pIndex = order.indexOf(preferred);
+            for (let i = pIndex + 1; i < order.length; i++) { if (available.indexOf(order[i]) >= 0) return order[i]; }
+            for (let i = pIndex - 1; i >= 0; i--) { if (available.indexOf(order[i]) >= 0) return order[i]; }
+            return preferred;
+          };
+          const findPlayer = () => {
+            const main = document.getElementById && document.getElementById('movie_player');
+            if (main) return main;
+            return (document.querySelector && document.querySelector('#shorts-player')) || null;
+          };
+          const apply = () => {
+            if (!desired || !isYouTube || document.hidden) return;
+            try {
+              const player = findPlayer();
+              if (!player || !(player.clientWidth > 0) || !player.setPlaybackQuality) return;
+              const levels = player.getAvailableQualityLevels ? player.getAvailableQualityLevels() : null;
+              const level = pickQuality(targetForWidth(player.clientWidth), levels);
+              const videoEl = player.querySelector ? player.querySelector('video') : null;
+              const videoKey = (videoEl && videoEl.currentSrc) || '';
+              if (level && (level !== lastApplied || videoKey !== lastVideoKey)) {
+                player.setPlaybackQuality(level); lastApplied = level; lastVideoKey = videoKey;
+              }
+            } catch (e) {}
+          };
+          const update = (next) => {
+            desired = !!next;
+            if (!desired) {
+              if (timer !== null && typeof clearInterval === 'function') { clearInterval(timer); timer = null; }
+              if (lastApplied !== null) {
+                try { const player = findPlayer(); if (player && player.setPlaybackQuality) player.setPlaybackQuality('default'); } catch (e) {}
+                lastApplied = null; lastVideoKey = null;
+              }
+              return;
+            }
+            if (timer === null) timer = setInterval(apply, 3000);
+            apply();
+          };
+          window.__tsvAutoQualityAPI = { update, apply, targetForWidth, pickQuality };
+          update(desired);
+        })()
+        """
+    }
+
+    /// 非表示ペインのメイン動画を一時停止し、再表示時にここで停止したものだけを再開するスクリプト。
+    /// ユーザー自身が停止していた動画やホバープレビューの状態には触れない。
+    public static func playbackSuspensionScript(suspended: Bool) -> String {
+        let suspendedFlag = suspended ? "true" : "false"
+        return """
+        (() => {
+          const suspended = \(suspendedFlag);
+          const previewSelector = '#preview-container, ytd-video-preview, #inline-preview-player';
+          if (!window.__tsvSuspendedVideos) window.__tsvSuspendedVideos = new Set();
+          const set = window.__tsvSuspendedVideos;
+          const videos = Array.from(document.querySelectorAll('video'));
+          if (suspended) {
+            for (const v of videos) {
+              try {
+                if (v.closest && v.closest(previewSelector)) continue;
+                if (!v.paused && !v.ended) { set.add(v); v.pause(); }
+              } catch (e) {}
+            }
+          } else {
+            const targets = Array.from(set);
+            set.clear();
+            for (const v of targets) {
+              try { if (v.paused && !v.ended) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } } catch (e) {}
+            }
+          }
+        })()
+        """
+    }
+
+    /// 非アクティブなタイルで動画プレーヤー外の CSS アニメーションだけを止めるスクリプト。
+    /// 要素や iframe の表示状態（display:none 等）は変えず、切り替えによる再読み込みを防ぐ。
+    public static func tileAnimationPauseScript(paused: Bool) -> String {
+        let pausedFlag = paused ? "true" : "false"
+        return """
+        (() => {
+          const paused = \(pausedFlag);
+          const id = '__tsvInactiveTileStyle';
+          let el = document.getElementById(id);
+          if (!paused) { if (el) el.remove(); return; }
+          if (!el) {
+            el = document.createElement('style');
+            el.id = id;
+            const nonce = (document.querySelector('[nonce]') || {}).nonce || '';
+            if (nonce) el.nonce = nonce;
+            (document.head || document.documentElement).appendChild(el);
+          }
+          const css = '.animated-rolling-number-wiz *, ytd-live-chat-frame *, #chat-container * { animation-play-state: paused !important; }';
+          if (el.textContent !== css) el.textContent = css;
+        })()
+        """
+    }
+
     /// ユーザーCSSを適用するスクリプト。正規表現に一致する有効なエントリだけを style 要素として差し込む。
     /// SPA遷移時はURLの変化を監視して付け外しを追従する。
     public static func userCSSScript(styles: [UserCSSStyle]) -> String {
@@ -713,6 +928,7 @@ nonisolated public enum WebViewScripts {
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         return """
         { window.__tsvUserCSSStyles = \(json);
+        window.__tsvUserCSSStylesKey = JSON.stringify(window.__tsvUserCSSStyles);
         const applyUserCSS = () => { try {
             const seen = new Set();
             const nonce = (document.querySelector('[nonce]') || {}).nonce || '';
@@ -730,7 +946,7 @@ nonisolated public enum WebViewScripts {
             window.__tsvUserCSSKey = location.href + '|' + nonce + '|' + JSON.stringify(window.__tsvUserCSSStyles);
         } catch (e) {} };
         applyUserCSS();
-        if (!window.__tsvUserCSSGuard) { window.__tsvUserCSSGuard = true; document.addEventListener('DOMContentLoaded', applyUserCSS); setInterval(() => { const nonce = (document.querySelector('[nonce]') || {}).nonce || ''; const key = location.href + '|' + nonce + '|' + JSON.stringify(window.__tsvUserCSSStyles); if (key !== window.__tsvUserCSSKey) applyUserCSS(); }, 1000); } }
+        if (!window.__tsvUserCSSGuard) { window.__tsvUserCSSGuard = true; document.addEventListener('DOMContentLoaded', applyUserCSS); setInterval(() => { if (document.hidden) return; const nonce = (document.querySelector('[nonce]') || {}).nonce || ''; const key = location.href + '|' + nonce + '|' + window.__tsvUserCSSStylesKey; if (key !== window.__tsvUserCSSKey) applyUserCSS(); }, 1000); } }
         """
     }
 }
@@ -779,6 +995,8 @@ public struct WebViewPaneView: NSViewRepresentable {
         private var titleObservation: NSKeyValueObservation?
         /// 直前の表示状態。表示から非表示への切り替え時にホバープレビューを止めるために使う。
         var previousVisibility: Bool?
+        /// 直前に非アクティブタイルのアニメーション停止を適用したか。差分適用で評価回数を抑える。
+        var previousInactiveTilePaused: Bool?
         /// 自動リロードの暴走を防ぐための時刻記録（メインスレッド上でのみアクセス）。
         private var lastStallReloadAt: Date?
         private var processTerminationReloadDates: [Date] = []
@@ -795,6 +1013,7 @@ public struct WebViewPaneView: NSViewRepresentable {
                     self?.pane?.updateTitle(title)
                 }
             }
+            AdBlockContentRuleProvider.shared.register(controller: webView.configuration.userContentController)
         }
 
         // MARK: - WKScriptMessageHandler
@@ -905,6 +1124,9 @@ public struct WebViewPaneView: NSViewRepresentable {
                 pane?.updateCurrentURL(url.absoluteString)
             }
             pane?.applyMutedOnLoad()
+            if previousInactiveTilePaused == true {
+                pane?.applyInactiveTileAnimationPause(true)
+            }
         }
 
         public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -965,6 +1187,7 @@ public struct WebViewPaneView: NSViewRepresentable {
         } else {
             webView = makeWebView(context: context)
         }
+        webView.wantsLayer = true
         webView.removeFromSuperview()
         container.addSubview(webView)
         return container
@@ -1012,19 +1235,44 @@ public struct WebViewPaneView: NSViewRepresentable {
         // 状態に応じてモディファイアを変えると NSView が付け外しされ、ページが再描画される。
         if webView.frame != placement.frame { webView.frame = placement.frame }
         // カード表示のため角を丸める。全画面中は角丸を外す。
-        webView.wantsLayer = true
+        if !webView.wantsLayer { webView.wantsLayer = true }
         let cornerRadius: CGFloat = pane.isInFullscreen ? 0 : placement.cornerRadius
         if webView.layer?.cornerCurve != .continuous { webView.layer?.cornerCurve = .continuous }
         if webView.layer?.cornerRadius != cornerRadius { webView.layer?.cornerRadius = cornerRadius }
         let masksToBounds = cornerRadius > 0
         if webView.layer?.masksToBounds != masksToBounds { webView.layer?.masksToBounds = masksToBounds }
         let targetAlpha: CGFloat = placement.isVisible ? 1 : 0
-        if webView.alphaValue != targetAlpha { webView.alphaValue = targetAlpha }
-        // 固定タブ・グループタブの切り替えなどで画面から隠れたときは、再生中のホバープレビューを止める。
-        if context.coordinator.previousVisibility == true, !placement.isVisible {
-            pane.stopHoverPreview()
+        // 非表示は alpha だけでなく isHidden にも反映し、WebKit 側でページを非表示扱いにして描画とタイマーを止める。
+        // フレームは直前にタイル本来の位置へ更新済みのため、再表示時に全画面で一瞬描画されることはない。
+        // アニメーションを無効にして透明度と隠蔽を同じトランザクションで切り替え、フェードによるフラッシュを防ぐ。
+        if webView.alphaValue != targetAlpha || webView.isHidden == placement.isVisible {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0
+                context.allowsImplicitAnimation = false
+                webView.alphaValue = targetAlpha
+                webView.isHidden = !placement.isVisible
+            }, completionHandler: nil)
+            CATransaction.commit()
+        }
+        // 画面から隠れたときは、ホバープレビューに加えてメイン動画も一時停止してデコードと通信を止める。
+        if context.coordinator.previousVisibility != placement.isVisible {
+            if placement.isVisible {
+                pane.setPlaybackSuspended(false)
+            } else {
+                pane.stopHoverPreview()
+                pane.setPlaybackSuspended(true)
+            }
         }
         context.coordinator.previousVisibility = placement.isVisible
+        let inactiveTilePaused = placement.isVisible && !placement.isActive
+        if context.coordinator.previousInactiveTilePaused != inactiveTilePaused {
+            if inactiveTilePaused || context.coordinator.previousInactiveTilePaused != nil {
+                pane.applyInactiveTileAnimationPause(inactiveTilePaused)
+            }
+            context.coordinator.previousInactiveTilePaused = inactiveTilePaused
+        }
         webView.setAccessibilityHidden(!placement.isVisible)
         container.passThroughHits = !placement.isVisible
         // ナビゲーション保留があれば適用する（make 後に navigate が呼ばれた場合）。
@@ -1034,12 +1282,13 @@ public struct WebViewPaneView: NSViewRepresentable {
                 webView.load(URLRequest(url: url))
             }
         }
-        if placement.isActive {
+        if placement.isActive, let window = webView.window, window.firstResponder !== webView,
+           !(window.firstResponder is NSTextView) {
             // アクティブ化時にフォーカスを引き継ぐ。クリック直後は既にフォーカス済みのため安全。
+            // タイトルやテーマ色の更新などで updateNSView が繰り返し呼ばれても、フォーカス済みなら積まない。
             DispatchQueue.main.async {
-                if let window = webView.window, window.firstResponder !== webView {
-                    // SwiftUI のタブ操作からのアクティブ化に限らず、WebView 表示時に必要。
-                    // ただしアドレスバー入力中は奪わないため、ファーストレスポンダがテキスト系の場合は避ける。
+                if !webView.isHidden, let window = webView.window, window.firstResponder !== webView {
+                    // アドレスバー入力中は奪わないため、ファーストレスポンダがテキスト系の場合は避ける。
                     if !(window.firstResponder is NSTextView) {
                         window.makeFirstResponder(webView)
                     }
