@@ -247,6 +247,7 @@ final class MediaPolicyTests: XCTestCase {
     };
     window.webkit = { messageHandlers: { ipc: { postMessage: function(m) { __messages.push(m); } } } };
     var document = {
+      hidden: false,
       querySelectorAll: function(sel) { return sel === 'video' ? __videos.slice() : []; },
       querySelector: function(sel) { return sel === '#movie_player video' ? __mainVideo : null; }
     };
@@ -259,7 +260,7 @@ final class MediaPolicyTests: XCTestCase {
         return context
     }
 
-    func testPlaybackMaintenancePrunesOnlyOldBackBuffer() throws {
+    func testPlaybackMaintenanceDoesNotModifyMediaSourceBuffers() throws {
         let context = try makeMaintenanceContext()
         try evaluate("""
         var ms = new MediaSource();
@@ -268,27 +269,16 @@ final class MediaPolicyTests: XCTestCase {
         __videos.push(v);
         """, in: context)
 
-        try evaluate("__intervals.filter(function(i){return i.ms===30000;})[0].fn()", in: context)
-        let removed = try evaluate("JSON.stringify(sb.removed)", in: context).toString()
-        XCTAssertEqual(removed, "[[0,120]]")
+        // バッファを直接削除するとライブ配信の音声だけが途切れるため、いかなるタイマーでも remove() を呼ばない。
+        for interval in ["30000", "5000"] {
+            try evaluate("__intervals.filter(function(i){return i.ms===\(interval);}).forEach(function(i){i.fn();});", in: context)
+        }
+        XCTAssertEqual(try evaluate("JSON.stringify(sb.removed)", in: context).toString(), "[]")
+        XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 1)
 
-        // updating 中は再度 remove しないこと、二重注入してもタイマーが増えないこと。
-        try evaluate("__intervals.filter(function(i){return i.ms===30000;})[0].fn()", in: context)
+        // 二重注入してもタイマーは増えないこと。
         try evaluate(WebViewScripts.playbackMaintenanceScript, in: context)
-        XCTAssertEqual(try evaluate("sb.removed.length", in: context).toInt32(), 1)
-        XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 2)
-    }
-
-    func testPlaybackMaintenanceSkipsRecentBackBuffer() throws {
-        let context = try makeMaintenanceContext()
-        try evaluate("""
-        var ms = new MediaSource();
-        var sb = ms.addSourceBuffer();
-        var v = { currentSrc: URL.createObjectURL(ms), src: '', currentTime: 80, seeking: false, paused: false, buffered: { length: 1, end: function() { return 1000; } } };
-        __videos.push(v);
-        __intervals.filter(function(i){return i.ms===30000;})[0].fn();
-        """, in: context)
-        XCTAssertEqual(try evaluate("sb.removed.length", in: context).toInt32(), 0)
+        XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 1)
     }
 
     func testPlaybackMaintenanceReportsPersistentStallWithCooldown() throws {
