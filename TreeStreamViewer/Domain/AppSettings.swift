@@ -43,6 +43,24 @@ nonisolated public enum AppLanguage: Equatable {
         }
     }
 }
+/// 起動時に復元するウィンドウの位置と大きさ。座標は AppKit のグローバル座標（左下原点）。
+nonisolated public struct WindowGeometry: Codable, Equatable, Sendable {
+    /// 表示していたディスプレイの CGDirectDisplayID。
+    public var displayID: UInt32?
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(displayID: UInt32?, x: Double, y: Double, width: Double, height: Double) {
+        self.displayID = displayID
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
 /// 保存する設定値。ピン留めURLを保持し、外観・文字・言語の選択範囲は 0〜2 を前提とする。
 nonisolated public struct AppSettings: Codable, Equatable {
     public var pinnedURLs: [String]
@@ -59,12 +77,15 @@ nonisolated public struct AppSettings: Codable, Equatable {
     public var subtabColumns: Int
     /// YouTube の動画画質をタブの表示サイズに応じて自動調整するか。
     public var youtubeAutoQualityBySizeEnabled: Bool
+    /// 前回終了時のウィンドウ位置・サイズとディスプレイ。
+    public var windowGeometry: WindowGeometry?
 
     public init(pinnedURLs: [String] = [], appearanceIndex: Int = 0, fontSizeIndex: Int = 1, languageIndex: Int = 1,
                 windowBorderEnabled: Bool = true,
                 hoverPreviewEnabled: Bool = true, hoverPreviewAudioEnabled: Bool = false,
                 subtabColumns: Int = defaultSubtabColumns,
-                youtubeAutoQualityBySizeEnabled: Bool = false) {
+                youtubeAutoQualityBySizeEnabled: Bool = false,
+                windowGeometry: WindowGeometry? = nil) {
         self.pinnedURLs = pinnedURLs
         self.appearanceIndex = appearanceIndex
         self.fontSizeIndex = fontSizeIndex
@@ -74,6 +95,7 @@ nonisolated public struct AppSettings: Codable, Equatable {
         self.hoverPreviewAudioEnabled = hoverPreviewAudioEnabled
         self.subtabColumns = subtabColumns
         self.youtubeAutoQualityBySizeEnabled = youtubeAutoQualityBySizeEnabled
+        self.windowGeometry = windowGeometry
     }
 
     /// 表示言語の選択。
@@ -89,6 +111,7 @@ nonisolated public struct AppSettings: Codable, Equatable {
         case hoverPreviewAudioEnabled = "hover_preview_audio_enabled"
         case subtabColumns = "subtab_columns"
         case youtubeAutoQualityBySizeEnabled = "youtube_auto_quality_by_size_enabled"
+        case windowGeometry = "window_geometry"
     }
 
     public init(from decoder: Decoder) throws {
@@ -102,6 +125,7 @@ nonisolated public struct AppSettings: Codable, Equatable {
         hoverPreviewAudioEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewAudioEnabled) ?? false
         subtabColumns = try c.decodeIfPresent(Int.self, forKey: .subtabColumns) ?? defaultSubtabColumns
         youtubeAutoQualityBySizeEnabled = try c.decodeIfPresent(Bool.self, forKey: .youtubeAutoQualityBySizeEnabled) ?? false
+        windowGeometry = try c.decodeIfPresent(WindowGeometry.self, forKey: .windowGeometry)
     }
 
     /// URLをピン留め一覧へ追加する。重複は無視する。

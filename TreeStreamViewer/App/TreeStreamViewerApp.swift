@@ -17,12 +17,45 @@ public enum CompositionRoot {
     }
 }
 
+/// 指定ディスプレイの CGDirectDisplayID を取り出す。
+public func displayID(of screen: NSScreen) -> UInt32? {
+    (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+}
+
+/// ウィンドウの現在のディスプレイ・座標・サイズを設定へ保存する形式へ変換する。
+public func windowGeometry(of window: NSWindow) -> WindowGeometry {
+    let frame = window.frame
+    return WindowGeometry(
+        displayID: window.screen.flatMap(displayID(of:)),
+        x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height)
+}
+
+/// 保存済みのウィンドウ寸法を、接続中のディスプレイの可視領域へ収めて復元する。
+/// 保存時のディスプレイが無くなった場合はメインディスプレイを使う。
+public func resolvedWindowFrame(
+    for geometry: WindowGeometry,
+    screens: [NSScreen] = NSScreen.screens,
+    minimumSize: NSSize = NSSize(width: 1000, height: 700)
+) -> NSRect {
+    let target = screens.first { displayID(of: $0) == geometry.displayID } ?? screens.first ?? NSScreen.main
+    let visible = target?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1600, height: 1000)
+    let width = min(max(geometry.width, minimumSize.width), visible.width)
+    let height = min(max(geometry.height, minimumSize.height), visible.height)
+    let x = min(max(geometry.x, visible.minX), visible.maxX - width)
+    let y = min(max(geometry.y, visible.minY), visible.maxY - height)
+    return NSRect(x: x, y: y, width: width, height: height)
+}
+
 /// アプリのデリゲート。ショートカットモニタとコンテキストメニュー日本語化を登録する。
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let viewModel = CompositionRoot.makeViewModel()
     private var shortcutMonitor: ShortcutMonitor?
     private var settingsSubscription: AnyCancellable?
+    private var didRestoreWindowFrame = false
+    private var geometrySaveTask: Task<Void, Never>?
+    /// 位置・サイズを保存・復元する対象のメインウィンドウ。
+    private weak var mainWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let icon = NSImage(named: "TreeIcon") {
@@ -32,8 +65,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Scene の windowStyle だけでは保存済みウィンドウでタイトルバー行が残る場合があるため、実ウィンドウにも適用する。
         NotificationCenter.default.addObserver(self, selector: #selector(windowDidBecomeKey(_:)),
                                                name: NSWindow.didBecomeKeyNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowGeometryDidChange(_:)),
+                                               name: NSWindow.didMoveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowGeometryDidChange(_:)),
+                                               name: NSWindow.didResizeNotification, object: nil)
         for window in NSApp.windows {
             applyMainWindowStyle(to: window)
+            restoreWindowFrameIfNeeded(to: window)
         }
         let vm = viewModel
         let monitor = ShortcutMonitor(actions: .init(
@@ -70,6 +108,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func windowDidBecomeKey(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         applyMainWindowStyle(to: window)
+        restoreWindowFrameIfNeeded(to: window)
+    }
+
+    /// 保存済みのディスプレイ・座標・サイズをメインウィンドウへ1回だけ復元する。
+    private func restoreWindowFrameIfNeeded(to window: NSWindow) {
+        guard isMainWindow(window) else { return }
+        guard !didRestoreWindowFrame else { return }
+        didRestoreWindowFrame = true
+        if let geometry = viewModel.settings.windowGeometry {
+            window.setFrame(resolvedWindowFrame(for: geometry), display: true)
+        }
+    }
+
+    /// ウィンドウの移動・サイズ変更を短い間隔でまとめて settings.json へ保存する。
+    @objc private func windowGeometryDidChange(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, isMainWindow(window) else { return }
+        geometrySaveTask?.cancel()
+        let geometry = windowGeometry(of: window)
+        geometrySaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.viewModel.saveWindowGeometry(geometry)
+        }
+    }
+
+    /// 最初にキーとなった通常ウィンドウを保存・復元の対象に固定する。
+    private func isMainWindow(_ window: NSWindow) -> Bool {
+        guard !window.isSheet, !(window is NSPanel) else { return false }
+        if let mainWindow {
+            return window === mainWindow
+        }
+        mainWindow = window
+        return true
     }
 
     /// メインウィンドウだけにタイトルバー統合のスタイルを適用する。
@@ -97,6 +168,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     func applicationWillTerminate(_ notification: Notification) {
+        geometrySaveTask?.cancel()
+        if let mainWindow, mainWindow.isVisible {
+            viewModel.saveWindowGeometry(windowGeometry(of: mainWindow))
+        }
         viewModel.persistSession()
     }
 

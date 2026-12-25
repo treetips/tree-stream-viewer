@@ -318,7 +318,7 @@ nonisolated public enum WebViewScripts {
     /// 画面のHTMLやDOMには依存せず、YouTubeがページ内で使うInnerTube（`/youtubei/v1/browse`）の
     /// JSONを読み取り、`videoId` とライブ・配信予定の印を持つ要素を汎用的に探す。
     /// ログイン中のみ購読フィードを取得できるため、`SAPISID` から認証ヘッダを作る。
-    /// 返り値は `{ streams: [{ videoId, title, isLive, startEpoch, startTimestamp }], error }`。
+    /// 返り値は `{ streams: [{ videoId, title, channelName, isLive, startEpoch, startTimestamp }], error }`。
     public static let youtubeSubscriptionStreamsScript = """
     const __tsvPayload = await (async () => {
       const result = { streams: [], error: null };
@@ -453,6 +453,21 @@ nonisolated public enum WebViewScripts {
           }
           return '';
         };
+        const channelOf = (node) => {
+          const direct = textOf(node.ownerText) || textOf(node.longBylineText) || textOf(node.shortBylineText);
+          if (direct) return direct;
+          const lockup = node.metadata && node.metadata.lockupMetadataViewModel;
+          const view = lockup && lockup.metadata && lockup.metadata.contentMetadataViewModel;
+          if (!view) return '';
+          // メタデータ行の先頭はチャンネル名、後続は公開予定などの日時文字列。
+          for (const row of view.metadataRows || []) {
+            for (const part of row.metadataParts || []) {
+              const text = textOf(part && part.text);
+              if (text && parseScheduledEpoch(text) === null) return text;
+            }
+          }
+          return '';
+        };
         const isVideoNode = (value) => {
           return !!(value && typeof value === 'object' && !Array.isArray(value) && videoIdOf(value));
         };
@@ -492,6 +507,7 @@ nonisolated public enum WebViewScripts {
                   videos.set(videoId, {
                     videoId,
                     title: titleOf(node) || videoId,
+                    channelName: channelOf(node),
                     isLive: live,
                     startEpoch,
                     startTimestamp

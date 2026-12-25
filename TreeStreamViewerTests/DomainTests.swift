@@ -136,6 +136,41 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(selected.map(\.videoID), ["live", "today", "iso"])
     }
 
+    func testUpcomingYouTubeStreamsWithin12Hours() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = parseISO8601Date("2023-11-14T22:00:00Z")!
+        let past = now.addingTimeInterval(-3600)
+        let soon = now.addingTimeInterval(3600)
+        let limit = now.addingTimeInterval(12 * 3600)
+        let tooLate = now.addingTimeInterval(12 * 3600 + 60)
+        let candidates = [
+            YouTubeStreamCandidate(videoID: "live", title: "Live", isLive: true),
+            YouTubeStreamCandidate(videoID: "past", title: "Past", isLive: false, startEpoch: past.timeIntervalSince1970),
+            YouTubeStreamCandidate(videoID: "soon", title: "Soon", isLive: false, startEpoch: soon.timeIntervalSince1970),
+            YouTubeStreamCandidate(videoID: "limit", title: "Limit", isLive: false, startTimestamp: "2023-11-15T10:00:00Z"),
+            YouTubeStreamCandidate(videoID: "tooLate", title: "Too Late", isLive: false, startEpoch: tooLate.timeIntervalSince1970),
+            YouTubeStreamCandidate(videoID: "unknown", title: "Unknown", isLive: false),
+            YouTubeStreamCandidate(videoID: "soon", title: "Duplicate", isLive: false, startEpoch: soon.timeIntervalSince1970),
+        ]
+        let selected = upcomingYouTubeStreamsWithin12Hours(candidates, now: now)
+        XCTAssertEqual(selected.map(\.videoID), ["live", "soon", "limit"])
+    }
+
+    func testSortedYouTubeStreamsByStartAscending() {
+        let early = Date(timeIntervalSince1970: 1_000)
+        let late = Date(timeIntervalSince1970: 2_000)
+        let streams = [
+            YouTubeStreamCandidate(videoID: "late", title: "Late", isLive: false, startEpoch: late.timeIntervalSince1970),
+            YouTubeStreamCandidate(videoID: "live", title: "Live", isLive: true),
+            YouTubeStreamCandidate(videoID: "early", title: "Early", isLive: false, startEpoch: early.timeIntervalSince1970),
+            YouTubeStreamCandidate(videoID: "live2", title: "Live2", isLive: true, startEpoch: late.timeIntervalSince1970),
+            YouTubeStreamCandidate(videoID: "early2", title: "Early2", isLive: false, startEpoch: early.timeIntervalSince1970),
+        ]
+        let sorted = sortedYouTubeStreamsByStartAscending(streams)
+        XCTAssertEqual(sorted.map(\.videoID), ["live", "live2", "early", "early2", "late"])
+    }
+
     func testSortedYouTubeStreamsByStartDescending() {
         let early = Date(timeIntervalSince1970: 1_000)
         let late = Date(timeIntervalSince1970: 2_000)
@@ -312,6 +347,7 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(streamsScript.contains("contentId"))
         XCTAssertTrue(streamsScript.contains("parseScheduledEpoch"))
         XCTAssertTrue(streamsScript.contains("contentMetadataViewModel"))
+        XCTAssertTrue(streamsScript.contains("channelOf"))
         XCTAssertTrue(streamsScript.contains("FEsubscriptions"))
     }
 
