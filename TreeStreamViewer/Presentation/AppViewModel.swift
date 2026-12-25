@@ -41,6 +41,31 @@ nonisolated public func localizedString(_ resource: LocalizedStringResource, loc
     return String(localized: resource)
 }
 
+/// 一括オープンの候補となる配信の1行。ダイアログのチェックリストで使う。
+public struct StreamSelectionRow: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let videoID: String
+    public let title: String
+    public let channelName: String?
+    public let startsAt: Date?
+    public let isLive: Bool
+
+    public init(candidate: YouTubeStreamCandidate) {
+        self.id = candidate.videoID
+        self.videoID = candidate.videoID
+        self.title = candidate.title
+        self.channelName = candidate.channelName
+        self.startsAt = candidate.startsAt
+        self.isLive = candidate.isLive
+    }
+}
+
+/// 一括オープンの対象範囲。
+public enum StreamSelectionScope: Equatable, Sendable {
+    case today
+    case next12Hours
+}
+
 /// タブとアクティブタブ、設定、表示中ダイアログを保持する。
 @MainActor
 public final class AppViewModel: ObservableObject {
@@ -51,6 +76,8 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var userCSSStyles: [UserCSSStyle] = []
     @Published public var showingAddTabDialog = false
     @Published public var showingSettingsDialog = false
+    /// 一括オープンする配信の選択ダイアログに渡す候補。nil のときはダイアログを閉じる。
+    @Published public var streamSelectionRows: [StreamSelectionRow]?
     /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About, 3=ユーザーCSS, 4=YouTube設定）。
     @Published public var settingsSelectedTab = 0
     @Published public var warningMessage: String?
@@ -60,6 +87,8 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var isSortingSubtabs = false
     /// 今日の配信を一括で開く処理を実行中かどうか。
     @Published public private(set) var isOpeningTodaysStreams = false
+    /// 一括オープンする配信の取得中かどうか。
+    @Published public private(set) var isPreparingStreamSelection = false
 
     public let updateController: UpdateController
 
@@ -105,6 +134,11 @@ public final class AppViewModel: ObservableObject {
 
     public var orderedTabIDs: [PaneId] {
         panes.filter { $0.isPinned }.map { $0.id } + subtabs
+    }
+
+    /// 配信の取得または一括オープンの実行中かどうか。
+    public var isStreamsBusy: Bool {
+        isPreparingStreamSelection || isOpeningTodaysStreams
     }
 
     private var fallbackActiveID: PaneId? {
@@ -169,6 +203,13 @@ public final class AppViewModel: ObservableObject {
             settings.subtabColumns = clampedSubtabColumns(newValue)
             saveSettings()
         }
+    }
+
+    /// ウィンドウのディスプレイ・座標・サイズを設定ファイルへ保存する。
+    public func saveWindowGeometry(_ geometry: WindowGeometry) {
+        guard settings.windowGeometry != geometry else { return }
+        settings.windowGeometry = geometry
+        saveSettings()
     }
 
     /// 現在の表示言語ロケール。
@@ -592,46 +633,81 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    /// 購読フィードから今日のライブ配信と配信予定を取得し、未オープンのものをサブタブとして開く。
+    /// 購読フィードから指定範囲の配信を取得し、未オープンのものを選択ダイアログへ渡す。
     /// 取得元には開いているYouTubeページのログインセッションを使う。
-    public func openTodaysStreams() async {
-        guard !isOpeningTodaysStreams, !isSortingSubtabs else { return }
+    public func prepareStreamSelection(scope: StreamSelectionScope) async {
+        guard streamSelectionRows == nil, !isOpeningTodaysStreams, !isPreparingStreamSelection,
+              !isSortingSubtabs else { return }
         guard let source = youtubeSourcePane else {
-            warningMessage = localized(.今日の配信を一括で開くにはYouTubeのページを開いてください)
+            warningMessage = localized(needsYouTubePageMessage(for: scope))
             return
         }
-        isOpeningTodaysStreams = true
-        defer { isOpeningTodaysStreams = false }
+        isPreparingStreamSelection = true
+        defer { isPreparingStreamSelection = false }
         switch await source.fetchYouTubeSubscriptionStreams() {
         case let .success(candidates):
-            let streams = todaysYouTubeStreams(candidates)
-            guard !streams.isEmpty else {
-                warningMessage = localized(.今日の配信はありません)
-                return
+            let streams: [YouTubeStreamCandidate]
+            switch scope {
+            case .today: streams = todaysYouTubeStreams(candidates)
+            case .next12Hours: streams = upcomingYouTubeStreamsWithin12Hours(candidates)
             }
             let openedVideoIDs = Set(panes.compactMap { youtubeVideoID(from: $0.currentURL) })
             let newStreams = streams.filter { !openedVideoIDs.contains($0.videoID) }
             guard !newStreams.isEmpty else {
-                warningMessage = localized(.今日の配信はすでにすべて開いています)
+                warningMessage = localized(noStreamsMessage(for: scope))
                 return
             }
-            var knownStartTimes: [PaneId: Date] = [:]
-            var firstNewID: PaneId?
-            for stream in sortedYouTubeStreamsByStartDescending(newStreams) {
-                let id = createSubtab(url: "https://www.youtube.com/watch?v=\(stream.videoID)")
-                if firstNewID == nil { firstNewID = id }
-                if let startsAt = stream.startsAt { knownStartTimes[id] = startsAt }
-            }
-            // 開始時刻の取得前に新規タブをアクティブにし、取得完了後にフォーカスを奪わないようにする。
-            if let firstNewID { activatePane(firstNewID, focus: true) }
-            // 既存のサブタブと新しく開いたサブタブを合わせて配信予定時間の降順に並べる。
-            // 通常ページなど開始時刻が取れないタブが混ざるのは正常なため、警告は出さない。
-            let startTimes = await scheduledStartTimes(for: subtabs, known: knownStartTimes)
-            applySubtabSort(startTimes: startTimes, ascending: false, warnsWhenUnknown: false)
+            streamSelectionRows = sortedYouTubeStreamsByStartAscending(newStreams).map(StreamSelectionRow.init)
         case .failure(.notSignedIn):
             warningMessage = localized(.youTubeにログインしてください)
         case .failure:
-            warningMessage = localized(.今日の配信を取得できませんでした)
+            warningMessage = localized(fetchFailedMessage(for: scope))
+        }
+    }
+
+    /// 選択ダイアログでチェックされた配信をサブタブとして開く。
+    public func openSelectedStreams(_ rows: [StreamSelectionRow]) async {
+        guard !isOpeningTodaysStreams, !isSortingSubtabs, !rows.isEmpty else { return }
+        streamSelectionRows = nil
+        isOpeningTodaysStreams = true
+        defer { isOpeningTodaysStreams = false }
+        let streams = rows.map {
+            YouTubeStreamCandidate(videoID: $0.videoID, title: $0.title, channelName: $0.channelName,
+                                   isLive: $0.isLive, startEpoch: $0.startsAt?.timeIntervalSince1970)
+        }
+        var knownStartTimes: [PaneId: Date] = [:]
+        var firstNewID: PaneId?
+        for stream in sortedYouTubeStreamsByStartDescending(streams) {
+            let id = createSubtab(url: "https://www.youtube.com/watch?v=\(stream.videoID)")
+            if firstNewID == nil { firstNewID = id }
+            if let startsAt = stream.startsAt { knownStartTimes[id] = startsAt }
+        }
+        // 開始時刻の取得前に新規タブをアクティブにし、取得完了後にフォーカスを奪わないようにする。
+        if let firstNewID { activatePane(firstNewID, focus: true) }
+        // 既存のサブタブと新しく開いたサブタブを合わせて配信予定時間の降順に並べる。
+        // 通常ページなど開始時刻が取れないタブが混ざるのは正常なため、警告は出さない。
+        let startTimes = await scheduledStartTimes(for: subtabs, known: knownStartTimes)
+        applySubtabSort(startTimes: startTimes, ascending: false, warnsWhenUnknown: false)
+    }
+
+    private func needsYouTubePageMessage(for scope: StreamSelectionScope) -> LocalizedStringResource {
+        switch scope {
+        case .today: return .今日の配信を一括で開くにはYouTubeのページを開いてください
+        case .next12Hours: return .今から12時間後までの配信を開くにはYouTubeのページを開いてください
+        }
+    }
+
+    private func noStreamsMessage(for scope: StreamSelectionScope) -> LocalizedStringResource {
+        switch scope {
+        case .today: return .今日の配信はありませんまたはすでにすべて開いています
+        case .next12Hours: return .今から12時間後までの配信はありませんまたはすでにすべて開いています
+        }
+    }
+
+    private func fetchFailedMessage(for scope: StreamSelectionScope) -> LocalizedStringResource {
+        switch scope {
+        case .today: return .今日の配信を取得できませんでした
+        case .next12Hours: return .今から12時間後までの配信を取得できませんでした
         }
     }
 

@@ -53,6 +53,120 @@ public struct AddTabDialog: View {
     }
 }
 
+/// 一括で開く配信をチェックボックス付きの表から選ぶダイアログ。
+/// 開始時間の昇順で表示し、初期状態ではすべてチェック済みにする。
+public struct StreamSelectionDialog: View {
+    @ObservedObject public var viewModel: AppViewModel
+    public let rows: [StreamSelectionRow]
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection: Set<StreamSelectionRow.ID>
+    private let timeFormatter: DateFormatter
+
+    public init(viewModel: AppViewModel, rows: [StreamSelectionRow]) {
+        self.viewModel = viewModel
+        self.rows = rows
+        _selection = State(initialValue: Set(rows.map(\.id)))
+        let formatter = DateFormatter()
+        formatter.locale = viewModel.locale
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        self.timeFormatter = formatter
+    }
+
+    private var allSelected: Bool {
+        !rows.isEmpty && selection.count == rows.count
+    }
+
+    private func toggleAll() {
+        if allSelected {
+            selection.removeAll()
+        } else {
+            selection = Set(rows.map(\.id))
+        }
+    }
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 0) {
+                // ヘッダー行のチェックボックスで全行のチェックをまとめて切り替える。
+                HStack(spacing: 8) {
+                    Toggle("", isOn: Binding(get: { allSelected }, set: { _ in toggleAll() }))
+                        .labelsHidden()
+                        .toggleStyle(.checkbox)
+                        .frame(width: 20)
+                    Text(viewModel.localized(.配信時間))
+                        .font(.callout.weight(.semibold))
+                        .frame(width: 140, alignment: .leading)
+                    Text(viewModel.localized(.チャンネル名))
+                        .font(.callout.weight(.semibold))
+                        .frame(width: 180, alignment: .leading)
+                    Text(viewModel.localized(.タイトル))
+                        .font(.callout.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color(nsColor: .controlBackgroundColor))
+
+                Divider()
+
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(rows) { row in
+                            HStack(spacing: 8) {
+                                Toggle("", isOn: Binding(
+                                    get: { selection.contains(row.id) },
+                                    set: { on in
+                                        if on { selection.insert(row.id) } else { selection.remove(row.id) }
+                                    }
+                                ))
+                                .labelsHidden()
+                                .toggleStyle(.checkbox)
+                                .frame(width: 20)
+                                Text(row.startsAt.map { timeFormatter.string(from: $0) } ?? "")
+                                    .font(.callout.monospacedDigit())
+                                    .frame(width: 140, alignment: .leading)
+                                Text(row.channelName ?? "")
+                                    .lineLimit(1)
+                                    .frame(width: 180, alignment: .leading)
+                                Text(row.title)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                            Divider()
+                        }
+                    }
+                }
+            }
+            .frame(width: 900, height: 420)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: .separatorColor), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+
+            HStack {
+                Button(.キャンセル) { dismiss() }
+                    .frame(width: 140)
+                Spacer()
+                Button(.一括で開く) {
+                    let selected = rows.filter { selection.contains($0.id) }
+                    dismiss()
+                    if !selected.isEmpty {
+                        Task { await viewModel.openSelectedStreams(selected) }
+                    }
+                }
+                .frame(width: 140)
+                .buttonStyle(.borderedProminent)
+                .tint(Color.accentColor)
+                .disabled(selection.isEmpty)
+            }
+        }
+        .padding(20)
+    }
+}
+
 /// 列数設定に応じたタブの並びを数字付きの枠で示すプレビュー。
 private struct TabLayoutPreview: View {
     let columns: Int

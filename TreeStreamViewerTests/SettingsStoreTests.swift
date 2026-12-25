@@ -80,6 +80,38 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(JsonSettingsStore.sanitize(AppSettings(pinnedURLs: urls)).pinnedURLs, urls)
     }
 
+    func testWindowGeometryDefaultLegacyAndRoundtrip() {
+        XCTAssertNil(AppSettings().windowGeometry)
+        let legacy = try? JSONDecoder().decode(AppSettings.self, from: Data("{\"pinned_urls\":[]}".utf8))
+        XCTAssertNil(legacy?.windowGeometry)
+
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.path) }
+        let geometry = WindowGeometry(displayID: 2, x: 120, y: 80, width: 1440, height: 900)
+        store.save(AppSettings(windowGeometry: geometry))
+        XCTAssertEqual(store.load().windowGeometry, geometry)
+    }
+
+    func testWindowGeometrySanitizeDropsInvalid() {
+        let valid = WindowGeometry(displayID: 1, x: 10, y: 20, width: 1200, height: 800)
+        XCTAssertEqual(JsonSettingsStore.sanitize(AppSettings(windowGeometry: valid)).windowGeometry, valid)
+        let tooSmall = WindowGeometry(displayID: 1, x: 10, y: 20, width: 500, height: 400)
+        XCTAssertNil(JsonSettingsStore.sanitize(AppSettings(windowGeometry: tooSmall)).windowGeometry)
+        let nonFinite = WindowGeometry(displayID: 1, x: .nan, y: 20, width: 1200, height: 800)
+        XCTAssertNil(JsonSettingsStore.sanitize(AppSettings(windowGeometry: nonFinite)).windowGeometry)
+    }
+
+    @MainActor
+    func testResolvedWindowFrameClampsToVisibleArea() {
+        let geometry = WindowGeometry(displayID: 999_999, x: -100_000, y: -100_000, width: 9_999, height: 9_999)
+        let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1600, height: 1000)
+        let resolved = resolvedWindowFrame(for: geometry)
+        XCTAssertEqual(resolved.origin.x, visible.minX)
+        XCTAssertEqual(resolved.origin.y, visible.minY)
+        XCTAssertEqual(resolved.width, visible.width)
+        XCTAssertEqual(resolved.height, visible.height)
+    }
+
     func testSessionSanitizeKeepsManyURLs() {
         let urls = (0..<20).map { "https://subtab\($0).example/" }
         XCTAssertEqual(JsonSessionStore.sanitize(TabSession(subtabURLs: urls)).subtabURLs, urls)

@@ -12,6 +12,116 @@
         }
       }
     },
+    "一括で開く": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Selected"
+          }
+        }
+      }
+    },
+    "今から12時間後までの配信を開く": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Streams Within the Next 12 Hours"
+          }
+        }
+      }
+    },
+    "今から12時間後までの配信を開くにはYouTubeのページを開いてください": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a YouTube page to open streams within the next 12 hours"
+          }
+        }
+      }
+    },
+    "今から12時間後までの配信はありませんまたはすでにすべて開いています": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no streams within the next 12 hours, or they are all already open"
+          }
+        }
+      }
+    },
+    "今から12時間後までの配信を取得できませんでした": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not fetch streams within the next 12 hours"
+          }
+        }
+      }
+    },
+    "今日の配信はありませんまたはすでにすべて開いています": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no streams today, or they are all already open"
+          }
+        }
+      }
+    },
+    "配信時間": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Time"
+          }
+        }
+      }
+    },
+    "チャンネル名": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel"
+          }
+        }
+      }
+    },
+    "タイトル": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        }
+      }
+    },
+    "配信を処理中": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processing streams…"
+          }
+        }
+      }
+    },
     "今日の配信を取得中": {
       "extractionState": "manual",
       "localizations": {

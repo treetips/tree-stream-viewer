@@ -82,12 +82,12 @@ public struct AppView: View {
                 mainArea
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            // 今日の配信の取得中であることを、ツールバーのボタンだけでなく画面上でも分かるようにする。
-            if viewModel.isOpeningTodaysStreams {
+            // 配信の取得・追加中であることを、ツールバーのボタンだけでなく画面上でも分かるようにする。
+            if viewModel.isStreamsBusy {
                 VStack {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(.今日の配信を取得中)
+                        Text(.配信を処理中)
                             .font(.body)
                     }
                     .padding(.horizontal, 14)
@@ -109,7 +109,7 @@ public struct AppView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(minWidth: 1000, minHeight: 700)
-        .animation(.easeInOut(duration: 0.15), value: viewModel.isOpeningTodaysStreams)
+        .animation(.easeInOut(duration: 0.15), value: viewModel.isStreamsBusy)
         // タイトルバー領域にもコンテンツを広げ、トラフィックライトとツールバーを同じ行にする
         .ignoresSafeArea(edges: [.top])
         .environment(\.dynamicTypeSize, dynamicTypeSize(for: viewModel.fontSizeIndex))
@@ -145,6 +145,13 @@ public struct AppView: View {
         } message: {
             Text(viewModel.warningMessage ?? "")
         }
+        .sheet(isPresented: Binding<Bool>(
+            get: { viewModel.streamSelectionRows != nil },
+            set: { if !$0 { viewModel.streamSelectionRows = nil } }
+        )) {
+            StreamSelectionDialog(viewModel: viewModel, rows: viewModel.streamSelectionRows ?? [])
+                .environment(\.locale, viewModel.locale)
+        }
         .sheet(isPresented: $viewModel.showingAddTabDialog) {
             AddTabDialog(viewModel: viewModel)
                 .environment(\.locale, viewModel.locale)
@@ -172,6 +179,7 @@ public struct AppView: View {
     /// ⌘Lによるアドレスバーのフォーカス要求。シート表示中は背後のフィールドへ移さない。
     private func focusAddressBarFromShortcut() {
         guard !viewModel.showingAddTabDialog, !viewModel.showingSettingsDialog,
+              viewModel.streamSelectionRows == nil,
               viewModel.updateController.alert == nil,
               viewModel.warningMessage == nil else { return }
         if addressFocused {
@@ -431,7 +439,7 @@ public struct AppView: View {
 
     /// URLからの一括追加と今日の配信の一括オープンをまとめたプルダウン。
     private var bulkActionDropdown: some View {
-        let isBusy = viewModel.isOpeningTodaysStreams
+        let isBusy = viewModel.isStreamsBusy
         return Button {
             showingBulkActionMenu = true
         } label: {
@@ -460,9 +468,13 @@ public struct AppView: View {
                     showingBulkActionMenu = false
                     viewModel.showingAddTabDialog = true
                 }
+                menuItem(.今から12時間後までの配信を開く, disabled: isBusy || viewModel.isSortingSubtabs) {
+                    showingBulkActionMenu = false
+                    Task { await viewModel.prepareStreamSelection(scope: .next12Hours) }
+                }
                 menuItem(.今日の配信を一括で開く, disabled: isBusy || viewModel.isSortingSubtabs) {
                     showingBulkActionMenu = false
-                    Task { await viewModel.openTodaysStreams() }
+                    Task { await viewModel.prepareStreamSelection(scope: .today) }
                 }
             }
             .padding(8)
@@ -473,7 +485,7 @@ public struct AppView: View {
     /// サブタブを配信予定時間順に並び替えるプルダウン。一括操作プルダウンの右に置く。
     /// 一括操作プルダウンと同じピル調で描き、タブバー内のボタンと統一感のあるガラス枠にする。
     private var sortDropdown: some View {
-        let isDisabled = viewModel.subtabs.count < 2 || viewModel.isSortingSubtabs || viewModel.isOpeningTodaysStreams
+        let isDisabled = viewModel.subtabs.count < 2 || viewModel.isSortingSubtabs || viewModel.isStreamsBusy
         return Button {
             showingSortMenu = true
         } label: {

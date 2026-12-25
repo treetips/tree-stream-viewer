@@ -33,8 +33,18 @@ nonisolated public final class JsonSettingsStore: SettingsStore {
             hoverPreviewEnabled: settings.hoverPreviewEnabled,
             hoverPreviewAudioEnabled: settings.hoverPreviewAudioEnabled,
             subtabColumns: clampedSubtabColumns(settings.subtabColumns),
-            youtubeAutoQualityBySizeEnabled: settings.youtubeAutoQualityBySizeEnabled
+            youtubeAutoQualityBySizeEnabled: settings.youtubeAutoQualityBySizeEnabled,
+            windowGeometry: sanitizeGeometry(settings.windowGeometry)
         )
+    }
+
+    /// 有限な数値と最低サイズを満たすウィンドウ寸法だけを採用する。
+    private static func sanitizeGeometry(_ geometry: WindowGeometry?) -> WindowGeometry? {
+        guard let geometry,
+              geometry.x.isFinite, geometry.y.isFinite,
+              geometry.width.isFinite, geometry.height.isFinite,
+              geometry.width >= 1000, geometry.height >= 700 else { return nil }
+        return geometry
     }
 
     private static func clampIndex(_ index: Int, defaultValue: Int) -> Int {

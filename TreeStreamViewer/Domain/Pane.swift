@@ -146,14 +146,16 @@ nonisolated public func youTubeStartDate(videoID: String?, expectedVideoID: Stri
 nonisolated public struct YouTubeStreamCandidate: Equatable, Sendable {
     public let videoID: String
     public let title: String
+    public let channelName: String?
     public let isLive: Bool
     public let startEpoch: TimeInterval?
     public let startTimestamp: String?
 
-    public init(videoID: String, title: String, isLive: Bool,
+    public init(videoID: String, title: String, channelName: String? = nil, isLive: Bool,
                 startEpoch: TimeInterval? = nil, startTimestamp: String? = nil) {
         self.videoID = videoID
         self.title = title
+        self.channelName = channelName
         self.isLive = isLive
         self.startEpoch = startEpoch
         self.startTimestamp = startTimestamp
@@ -180,6 +182,38 @@ nonisolated public func todaysYouTubeStreams(_ candidates: [YouTubeStreamCandida
         guard let start = candidate.startsAt else { return false }
         return calendar.isDate(start, inSameDayAs: now)
     }
+}
+
+/// 購読フィードの候補から、今から12時間後までに始まる配信だけを選ぶ。
+/// 配信中のものは開始日時が分からなくても含め、配信予定は開始日時が現在以降かつ12時間以内のものだけを含める。
+/// 同じ動画IDは先に現れたものを採用する。
+nonisolated public func upcomingYouTubeStreamsWithin12Hours(_ candidates: [YouTubeStreamCandidate],
+                                                            now: Date = Date()) -> [YouTubeStreamCandidate] {
+    let limit = now.addingTimeInterval(12 * 60 * 60)
+    var seen = Set<String>()
+    return candidates.filter { candidate in
+        guard !candidate.videoID.isEmpty, seen.insert(candidate.videoID).inserted else { return false }
+        if candidate.isLive { return true }
+        guard let start = candidate.startsAt else { return false }
+        return start >= now && start <= limit
+    }
+}
+
+/// 購読フィードの配信候補を表の表示順へ並べる。
+/// 配信中のものを先頭に置き、その後は開始時間の昇順、開始日時が分からないものは末尾に置く。
+/// 同じ区分内では元の順序を保つ（安定ソート）。
+nonisolated public func sortedYouTubeStreamsByStartAscending(_ streams: [YouTubeStreamCandidate]) -> [YouTubeStreamCandidate] {
+    let decorated = Array(streams.enumerated())
+    let live = decorated.filter { $0.element.isLive }
+    let known = decorated.filter { !$0.element.isLive && $0.element.startsAt != nil }
+    let unknown = decorated.filter { !$0.element.isLive && $0.element.startsAt == nil }
+    let sortedKnown = known.sorted { lhs, rhs in
+        let left = lhs.element.startsAt!
+        let right = rhs.element.startsAt!
+        if left != right { return left < right }
+        return lhs.offset < rhs.offset
+    }
+    return (live + sortedKnown + unknown).map(\.element)
 }
 
 /// 購読フィードの配信候補を配信予定時間の降順に並べる。

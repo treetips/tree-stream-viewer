@@ -272,11 +272,12 @@ public final class TabPane: ObservableObject, Identifiable {
                     let streams = rawStreams.compactMap { item -> YouTubeStreamCandidate? in
                         guard let videoID = item["videoId"] as? String, !videoID.isEmpty else { return nil }
                         let title = item["title"] as? String ?? videoID
+                        let channelName = item["channelName"] as? String
                         let isLive = (item["isLive"] as? NSNumber)?.boolValue ?? false
                         let startEpoch = (item["startEpoch"] as? NSNumber)?.doubleValue
                         let startTimestamp = item["startTimestamp"] as? String
-                        return YouTubeStreamCandidate(videoID: videoID, title: title, isLive: isLive,
-                                                      startEpoch: startEpoch, startTimestamp: startTimestamp)
+                        return YouTubeStreamCandidate(videoID: videoID, title: title, channelName: channelName,
+                                                      isLive: isLive, startEpoch: startEpoch, startTimestamp: startTimestamp)
                     }
                     continuation.resume(returning: (streams, nil))
                 }
