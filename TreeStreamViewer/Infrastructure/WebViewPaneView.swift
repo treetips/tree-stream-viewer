@@ -612,132 +612,18 @@ nonisolated public enum WebViewScripts {
         if (!window.__tsvMediaGuard) { window.__tsvMediaGuard = true; let mediaScheduled = { value: false }; const addedHasVideo = (m) => { const list = m.addedNodes; for (let i = 0; i < list.length; i++) { const n = list[i]; if (n.nodeName === 'VIDEO' || (n.querySelector && n.querySelector('video'))) return true; } return false; }; new MutationObserver((mutations) => { if (mediaScheduled.value || document.hidden) return; let hasVideo = false; for (let i = 0; i < mutations.length; i++) { if (addedHasVideo(mutations[i])) { hasVideo = true; break; } } if (!hasVideo) return; mediaScheduled.value = true; setTimeout(() => { mediaScheduled.value = false; if (!document.hidden) applyAll(); }, 50); }).observe(document.documentElement, { childList: true, subtree: true }); document.addEventListener('visibilitychange', () => { if (!document.hidden) applyAll(); }); const handleMediaEvent = (e) => { if (!(e.target instanceof HTMLVideoElement)) return; if (isYouTube) applyOne(e.target); else applyAll(); }; ['play', 'playing', 'volumechange'].forEach((name) => document.addEventListener(name, handleMediaEvent, true)); const blockHover = (e) => { if (!window.__tsvMediaPolicy.hoverVideo && e.target.closest && e.target.closest('#thumbnail')) e.stopPropagation(); }; document.addEventListener('mouseover', blockHover, true); document.addEventListener('mouseenter', blockHover, true); setInterval(() => { if (!document.hidden) applyAll(); }, 2000); } }
         """
     }
-    /// 長時間再生のバッファ肥大化と再生停滞を緩和するメンテナンススクリプト。
-    /// MediaSource のバッファを追跡し、再生位置より90秒以上前の不要な部分を定期的に解放する。
-    /// また、再生中のはずのメイン動画の再生位置が60秒間進まない場合はホストへ通知し、リロードで回復させる。
+    /// 長時間再生の停滞を検知してホストへ通知し、リロードで回復させるスクリプト。
+    /// 再生中のはずのメイン動画の再生位置が60秒間進まない場合に通知する。
+    /// メディアバッファ（MediaSource / SourceBuffer）は直接操作しない。
+    /// ライブ配信の音声バッファを外部から削除すると映像は継続しても音声だけが途切れることがあるため。
     public static let playbackMaintenanceScript = """
     (() => {
       if (window.__tsvPlaybackMaintenanceGuard) return;
       window.__tsvPlaybackMaintenanceGuard = true;
-      const KEEP_BEHIND_SECONDS = 90;
-      const MIN_REMOVE_SECONDS = 30;
-      const MAX_REMOVE_CHUNK_SECONDS = 120;
-      const MIN_FORWARD_BUFFER_SECONDS = 20;
       const STALL_LIMIT_MS = 60000;
       const RELOAD_COOLDOWN_MS = 600000;
       const LAST_RELOAD_KEY = '__tsvLastStallReloadAt';
-      const bufferOwners = new Map();
-      const mediaSourceURLs = new Map();
-      const urlMediaSources = new Map();
-      const missingSince = new Map();
       let lastReloadAt = 0;
-
-      const forgetMediaSource = (ms) => {
-        if (!ms) return;
-        for (const [sb, owner] of bufferOwners) {
-          if (owner === ms) bufferOwners.delete(sb);
-        }
-        const url = mediaSourceURLs.get(ms);
-        if (url) { urlMediaSources.delete(url); mediaSourceURLs.delete(ms); }
-        missingSince.delete(ms);
-      };
-
-      const cleanupClosed = () => {
-        const owners = new Set(bufferOwners.values());
-        for (const ms of owners) {
-          if (!ms || ms.readyState === 'closed') forgetMediaSource(ms);
-        }
-      };
-
-      try {
-        if (typeof MediaSource !== 'undefined' && MediaSource.prototype && !MediaSource.prototype.__tsvBufferHooked) {
-          const proto = MediaSource.prototype;
-          const originalAdd = proto.addSourceBuffer;
-          proto.__tsvBufferHooked = true;
-          proto.addSourceBuffer = function() {
-            const sb = originalAdd.apply(this, arguments);
-            try {
-              bufferOwners.set(sb, this);
-              if (!this.__tsvSourceCloseHooked) {
-                this.__tsvSourceCloseHooked = true;
-                const ms = this;
-                this.addEventListener('sourceclose', () => forgetMediaSource(ms));
-              }
-            } catch (e) {}
-            return sb;
-          };
-        }
-        if (typeof URL !== 'undefined' && URL.createObjectURL && !URL.createObjectURL.__tsvHooked) {
-          const originalCreate = URL.createObjectURL;
-          const hookedCreate = function(obj) {
-            const url = originalCreate.apply(this, arguments);
-            try {
-              if (typeof MediaSource !== 'undefined' && obj instanceof MediaSource && url) {
-                mediaSourceURLs.set(obj, url);
-                urlMediaSources.set(url, obj);
-              }
-            } catch (e) {}
-            return url;
-          };
-          hookedCreate.__tsvHooked = true;
-          URL.createObjectURL = hookedCreate;
-          const originalRevoke = URL.revokeObjectURL;
-          if (originalRevoke) {
-            URL.revokeObjectURL = function(url) {
-              try { urlMediaSources.delete(url); } catch (e) {}
-              return originalRevoke.apply(this, arguments);
-            };
-          }
-        }
-      } catch (e) {}
-
-      const findVideoFor = (ms, videos) => {
-        const url = mediaSourceURLs.get(ms);
-        if (url) {
-          for (const v of videos) { if (v.currentSrc === url || v.src === url) return v; }
-        }
-        return null;
-      };
-
-      const prune = () => {
-        try {
-          if (document.hidden) return;
-          cleanupClosed();
-          if (!bufferOwners.size) return;
-          const videos = Array.from(document.querySelectorAll('video'));
-          if (!videos.length) return;
-          for (const [sb, ms] of bufferOwners) {
-            try {
-              if (ms.readyState !== 'open' || sb.updating) continue;
-              const v = findVideoFor(ms, videos);
-              if (!v) {
-                const now = Date.now();
-                const since = missingSince.get(ms) || now;
-                missingSince.set(ms, since);
-                if (now - since > 120000) forgetMediaSource(ms);
-                continue;
-              }
-              missingSince.delete(ms);
-              if (v.seeking || !isFinite(v.currentTime) || v.currentTime <= 0) continue;
-              if (!v.buffered || !v.buffered.length) continue;
-              const forwardEnd = v.buffered.end(v.buffered.length - 1);
-              if (forwardEnd - v.currentTime < MIN_FORWARD_BUFFER_SECONDS) continue;
-              const cutoff = v.currentTime - KEEP_BEHIND_SECONDS;
-              if (cutoff <= 0) continue;
-              const ranges = sb.buffered;
-              for (let i = 0; i < ranges.length; i++) {
-                const start = ranges.start(i);
-                const end = Math.min(ranges.end(i), cutoff, start + MAX_REMOVE_CHUNK_SECONDS);
-                if (end - start >= MIN_REMOVE_SECONDS) {
-                  sb.remove(start, end);
-                  break;
-                }
-              }
-            } catch (e) {}
-          }
-        } catch (e) {}
-      };
-
       let stallMs = 0;
       let lastVideo = null;
       let lastTime = null;
@@ -793,7 +679,6 @@ nonisolated public enum WebViewScripts {
         } catch (e) {}
       };
 
-      setInterval(prune, 30000);
       setInterval(checkStall, 5000);
     })();
     """
