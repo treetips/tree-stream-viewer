@@ -106,12 +106,10 @@ final class SettingsStoreTests: XCTestCase {
         let geometry = WindowGeometry(displayID: 999_999, x: -100_000, y: -100_000, width: 9_999, height: 9_999)
         let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1600, height: 1000)
         let resolved = resolvedWindowFrame(for: geometry)
-        XCTAssertGreaterThanOrEqual(resolved.minX, visible.minX)
-        XCTAssertGreaterThanOrEqual(resolved.minY, visible.minY)
-        XCTAssertLessThanOrEqual(resolved.maxX, visible.maxX + 0.001)
-        XCTAssertLessThanOrEqual(resolved.maxY, visible.maxY + 0.001)
-        XCTAssertGreaterThanOrEqual(resolved.width, 1000)
-        XCTAssertGreaterThanOrEqual(resolved.height, 700)
+        XCTAssertEqual(resolved.origin.x, visible.minX)
+        XCTAssertEqual(resolved.origin.y, visible.minY)
+        XCTAssertEqual(resolved.width, visible.width)
+        XCTAssertEqual(resolved.height, visible.height)
     }
 
     func testSessionSanitizeKeepsManyURLs() {
