@@ -258,9 +258,9 @@ private final class GlassSheetWindowProbeView: NSView {
         }
         // AppKit のシート用マテリアル（内部に 90% 濃度の塗りを持つ全面レイヤ）を隠す。
         if let contentLayer = window.contentView?.layer, let rootLayer = contentLayer.superlayer {
-            func hasStrongTint(_ l: CALayer) -> Bool {
-                if (l.backgroundColor?.alpha ?? 0) > 0.5 { return true }
-                return (l.sublayers ?? []).contains { hasStrongTint($0) }
+            func hasStrongTint(_ layer: CALayer) -> Bool {
+                if (layer.backgroundColor?.alpha ?? 0) > 0.5 { return true }
+                return (layer.sublayers ?? []).contains { hasStrongTint($0) }
             }
             for sibling in rootLayer.sublayers ?? [] where sibling !== contentLayer {
                 if sibling.bounds == contentLayer.bounds, hasStrongTint(sibling) {
