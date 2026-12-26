@@ -45,13 +45,6 @@ public final class TabPane: ObservableObject, Identifiable {
     /// このペインへ適用するユーザーCSS一覧（ViewModelから設定される）。
     public var userCSSStyles: [UserCSSStyle] = []
 
-    /// YouTube の動画画質をタブのサイズに応じて自動調整するか（ViewModelから設定される）。
-    public var youtubeAutoQualityBySizeEnabled: Bool = false {
-        didSet {
-            if youtubeAutoQualityBySizeEnabled != oldValue { applyAutoQuality() }
-        }
-    }
-
     /// ページ内検索バーを表示しているか。
     @Published public var isFindBarVisible: Bool = false
     /// 検索バーの入力欄へフォーカスを移すための更新トークン。
@@ -333,7 +326,6 @@ public final class TabPane: ObservableObject, Identifiable {
         guard let webView else { return }
         evaluateMediaPolicy(on: webView)
         evaluateUserCSS(on: webView)
-        applyAutoQuality()
         if isPlaybackSuspended {
             webView.evaluateJavaScript(WebViewScripts.playbackSuspensionScript(suspended: true), completionHandler: nil)
         }
@@ -347,12 +339,6 @@ public final class TabPane: ObservableObject, Identifiable {
         guard isPlaybackSuspended != suspended else { return }
         isPlaybackSuspended = suspended
         webView?.evaluateJavaScript(WebViewScripts.playbackSuspensionScript(suspended: suspended), completionHandler: nil)
-    }
-
-    private func applyAutoQuality() {
-        webView?.evaluateJavaScript(
-            WebViewScripts.autoQualityScript(enabled: youtubeAutoQualityBySizeEnabled),
-            completionHandler: nil)
     }
 
     /// 非アクティブなタイルの動画プレーヤー外アニメーションを止めるかどうかを適用する。

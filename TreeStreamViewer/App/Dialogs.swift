@@ -243,7 +243,6 @@ public struct SettingsDialog: View {
         case 1: return .ピン留め設定
         case 2: return "About"
         case 3: return .ユーザーCss
-        case 4: return "YouTube設定"
         default: return .基本設定
         }
     }
@@ -253,7 +252,6 @@ public struct SettingsDialog: View {
         switch viewModel.settingsSelectedTab {
         case 1: pinnedTab
         case 3: userCSSTab
-        case 4: youtubeTab
         case 2: AboutContent(viewModel: viewModel)
         default: generalTab
         }
@@ -281,8 +279,6 @@ public struct SettingsDialog: View {
                         iconColor: Color(red: 0.56, green: 0.56, blue: 0.58), tab: 0)
             sidebarItem(title: .ピン留め設定, systemImage: "pin.fill",
                         iconColor: Color(red: 0.04, green: 0.52, blue: 1.0), tab: 1)
-            sidebarItem(title: "YouTube設定", systemImage: "play.rectangle.fill",
-                        iconColor: Color(red: 1.0, green: 0.05, blue: 0.05), tab: 4)
             sidebarItem(title: .ユーザーCss, systemImage: "paintbrush.fill",
                         iconColor: Color(red: 0.95, green: 0.55, blue: 0.15), tab: 3)
             Spacer()
@@ -412,25 +408,6 @@ public struct SettingsDialog: View {
                     }
                     .disabled(!viewModel.hoverPreviewEnabled)
                 }
-            }
-        }
-    }
-
-    private var youtubeTab: some View {
-        liquidGlassCard {
-            VStack(alignment: .leading, spacing: 0) {
-                settingsRow(label: .タブのサイズに応じて画質を自動調整) {
-                    Toggle("", isOn: Binding(
-                        get: { viewModel.youtubeAutoQualityBySizeEnabled },
-                        set: { viewModel.youtubeAutoQualityBySizeEnabled = $0 }))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-                Text(.小さなタイルでは画質を下げて再生負荷を抑え表示が大きくなると画質を上げます無効にすると画質は自動に戻ります)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
             }
         }
     }
