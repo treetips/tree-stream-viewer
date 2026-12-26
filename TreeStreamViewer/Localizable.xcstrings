@@ -23,57 +23,68 @@
         }
       }
     },
-    "今から12時間後までの配信を開く": {
+    "枠": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Streams Within the Next 12 Hours"
+            "value": "Tabs"
           }
         }
       }
     },
-    "今から12時間後までの配信を開くにはYouTubeのページを開いてください": {
+    "配信枠を一括で開く": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open a YouTube page to open streams within the next 12 hours"
+            "value": "Open Stream Tabs"
           }
         }
       }
     },
-    "今から12時間後までの配信はありませんまたはすでにすべて開いています": {
+    "%lld時間後までの枠を開く": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There are no streams within the next 12 hours, or they are all already open"
+            "value": "Open Tabs Within %lld Hours"
           }
         }
       }
     },
-    "今から12時間後までの配信を取得できませんでした": {
+    "%lld時間後までの配信はありませんまたはすでにすべて開いています": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not fetch streams within the next 12 hours"
+            "value": "There are no streams within %lld hours, or they are all already open"
           }
         }
       }
     },
-    "今日の配信はありませんまたはすでにすべて開いています": {
+    "配信を開くにはYouTubeのページを開いてください": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There are no streams today, or they are all already open"
+            "value": "Open a YouTube page to open streams"
+          }
+        }
+      }
+    },
+    "配信を取得できませんでした": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not fetch streams"
           }
         }
       }
@@ -122,72 +133,6 @@
         }
       }
     },
-    "今日の配信を取得中": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading today's streams…"
-          }
-        }
-      }
-    },
-    "今日の配信を一括で開く": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Today's Streams"
-          }
-        }
-      }
-    },
-    "今日の配信を一括で開くにはYouTubeのページを開いてください": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open a YouTube page to open today's streams"
-          }
-        }
-      }
-    },
-    "今日の配信はありません": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There are no streams today"
-          }
-        }
-      }
-    },
-    "今日の配信はすでにすべて開いています": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All of today's streams are already open"
-          }
-        }
-      }
-    },
-    "今日の配信を取得できませんでした": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not fetch today's streams"
-          }
-        }
-      }
-    },
     "YouTubeにログインしてください": {
       "extractionState": "manual",
       "localizations": {
@@ -195,17 +140,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Please sign in to YouTube"
-          }
-        }
-      }
-    },
-    "購読チャンネルの今日のライブ配信と配信予定をまとめて開く": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open today's live and upcoming streams from your subscriptions"
           }
         }
       }
@@ -1647,17 +1581,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sort by Scheduled Start Time (Descending)"
-          }
-        }
-      }
-    },
-    "サブタブを配信予定時間順に並び替える": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sort Subtabs by Scheduled Start Time"
           }
         }
       }

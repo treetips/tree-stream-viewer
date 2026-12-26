@@ -67,7 +67,6 @@ public struct AppView: View {
     /// ⌘Lでフォーカスした際に、フォーカス付与後にアドレスを全選択するための保留フラグ。
     @State private var pendingAddressSelectAll = false
     @State private var subtabDropTarget: SubtabDropTarget?
-    @State private var showingSortMenu = false
     @State private var showingBulkActionMenu = false
     @Environment(\.colorScheme) private var colorScheme
 
@@ -207,7 +206,6 @@ public struct AppView: View {
                 pinnedChips
                 groupChip
                 bulkActionDropdown
-                sortDropdown
                 commonToolbar
                 WindowDragRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: 24)
@@ -437,14 +435,15 @@ public struct AppView: View {
         .toolbarPill(borderColor: Color.primary.opacity(0.2))
     }
 
-    /// URLからの一括追加と今日の配信の一括オープンをまとめたプルダウン。
+    /// URLの一括追加、配信枠の一括オープン、並び替えをまとめたプルダウン。
     private var bulkActionDropdown: some View {
         let isBusy = viewModel.isStreamsBusy
+        let isSortDisabled = viewModel.subtabs.count < 2 || viewModel.isSortingSubtabs || isBusy
         return Button {
             showingBulkActionMenu = true
         } label: {
             HStack(spacing: 4) {
-                if isBusy {
+                if isBusy || viewModel.isSortingSubtabs {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: "square.stack.3d.down.right")
@@ -454,71 +453,49 @@ public struct AppView: View {
                     .font(.system(size: 9))
             }
             .font(.body)
-            .foregroundStyle(isBusy ? Color.primary.opacity(0.35) : Color.primary)
+            .foregroundStyle((isBusy || viewModel.isSortingSubtabs) ? Color.primary.opacity(0.35) : Color.primary)
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
         }
         .buttonStyle(.borderless)
-        .toolbarPill(borderColor: isBusy ? Color.primary.opacity(0.08) : Color.primary.opacity(0.2),
-                     isInteractive: !isBusy)
+        .toolbarPill(borderColor: (isBusy || viewModel.isSortingSubtabs) ? Color.primary.opacity(0.08) : Color.primary.opacity(0.2),
+                     isInteractive: !(isBusy || viewModel.isSortingSubtabs))
         .help(.一括操作)
         .popover(isPresented: $showingBulkActionMenu, arrowEdge: .bottom) {
+            // ポップオーバー内は親のロケールが伝わらない場合があるため、明示的に設定する。
             VStack(alignment: .leading, spacing: 2) {
+                menuSection(.枠)
                 menuItem(.urlからタブを一括追加) {
                     showingBulkActionMenu = false
                     viewModel.showingAddTabDialog = true
                 }
-                menuItem(.今から12時間後までの配信を開く, disabled: isBusy || viewModel.isSortingSubtabs) {
-                    showingBulkActionMenu = false
-                    Task { await viewModel.prepareStreamSelection(scope: .next12Hours) }
-                }
-                menuItem(.今日の配信を一括で開く, disabled: isBusy || viewModel.isSortingSubtabs) {
-                    showingBulkActionMenu = false
-                    Task { await viewModel.prepareStreamSelection(scope: .today) }
-                }
+                menuDivider
+                menuSection(.配信枠を一括で開く)
+                streamHourMenuItem(hours: 1, title: .時間後までの枠を開く(1), disabled: isBusy || viewModel.isSortingSubtabs)
+                streamHourMenuItem(hours: 2, title: .時間後までの枠を開く(2), disabled: isBusy || viewModel.isSortingSubtabs)
+                streamHourMenuItem(hours: 4, title: .時間後までの枠を開く(4), disabled: isBusy || viewModel.isSortingSubtabs)
+                streamHourMenuItem(hours: 8, title: .時間後までの枠を開く(8), disabled: isBusy || viewModel.isSortingSubtabs)
+                streamHourMenuItem(hours: 12, title: .時間後までの枠を開く(12), disabled: isBusy || viewModel.isSortingSubtabs)
+                menuDivider
+                menuSection(.並び替え)
+                sortMenuItem(.配信予定時間の降順で並び替え, ascending: false, disabled: isSortDisabled)
+                sortMenuItem(.配信予定時間の昇順で並び替え, ascending: true, disabled: isSortDisabled)
             }
             .padding(8)
             .environment(\.locale, viewModel.locale)
         }
     }
 
-    /// サブタブを配信予定時間順に並び替えるプルダウン。一括操作プルダウンの右に置く。
-    /// 一括操作プルダウンと同じピル調で描き、タブバー内のボタンと統一感のあるガラス枠にする。
-    private var sortDropdown: some View {
-        let isDisabled = viewModel.subtabs.count < 2 || viewModel.isSortingSubtabs || viewModel.isStreamsBusy
-        return Button {
-            showingSortMenu = true
-        } label: {
-            HStack(spacing: 4) {
-                if viewModel.isSortingSubtabs {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "arrow.up.arrow.down")
-                }
-                Text(viewModel.localized(.並び替え))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9))
-            }
-            .font(.body)
-            .foregroundStyle(isDisabled ? Color.primary.opacity(0.35) : Color.primary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-        }
-        .buttonStyle(.borderless)
-        .toolbarPill(borderColor: isDisabled ? Color.primary.opacity(0.08) : Color.primary.opacity(0.2),
-                     isInteractive: !isDisabled)
-        .disabled(isDisabled)
-        .help(.サブタブを配信予定時間順に並び替える)
-        .popover(isPresented: $showingSortMenu, arrowEdge: .bottom) {
-            // ポップオーバー内は親のロケールが伝わらない場合があるため、明示的に設定する。
-            // 幅は固定せず、言語ごとに内容の長さへ追従させる。
-            VStack(alignment: .leading, spacing: 2) {
-                sortMenuItem(.配信予定時間の降順で並び替え, ascending: false)
-                sortMenuItem(.配信予定時間の昇順で並び替え, ascending: true)
-            }
-            .padding(8)
-            .environment(\.locale, viewModel.locale)
-        }
+    private var menuDivider: some View {
+        Divider().padding(.vertical, 4)
+    }
+
+    private func menuSection(_ title: LocalizedStringResource) -> some View {
+        Text(viewModel.localized(title))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.top, 2)
     }
 
     private func menuItem(_ title: LocalizedStringResource, disabled: Bool = false,
@@ -537,9 +514,16 @@ public struct AppView: View {
         .padding(.vertical, 4)
     }
 
-    private func sortMenuItem(_ title: LocalizedStringResource, ascending: Bool) -> some View {
-        menuItem(title) {
-            showingSortMenu = false
+    private func streamHourMenuItem(hours: Int, title: LocalizedStringResource, disabled: Bool) -> some View {
+        menuItem(title, disabled: disabled) {
+            showingBulkActionMenu = false
+            Task { await viewModel.prepareStreamSelection(withinHours: hours) }
+        }
+    }
+
+    private func sortMenuItem(_ title: LocalizedStringResource, ascending: Bool, disabled: Bool) -> some View {
+        menuItem(title, disabled: disabled) {
+            showingBulkActionMenu = false
             Task { await viewModel.sortSubtabsByScheduledStart(ascending: ascending) }
         }
     }

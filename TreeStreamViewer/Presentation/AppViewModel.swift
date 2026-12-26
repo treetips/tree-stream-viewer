@@ -60,12 +60,6 @@ public struct StreamSelectionRow: Identifiable, Equatable, Sendable {
     }
 }
 
-/// 一括オープンの対象範囲。
-public enum StreamSelectionScope: Equatable, Sendable {
-    case today
-    case next12Hours
-}
-
 /// タブとアクティブタブ、設定、表示中ダイアログを保持する。
 @MainActor
 public final class AppViewModel: ObservableObject {
@@ -622,33 +616,29 @@ public final class AppViewModel: ObservableObject {
 
     /// 購読フィードから指定範囲の配信を取得し、未オープンのものを選択ダイアログへ渡す。
     /// 取得元には開いているYouTubeページのログインセッションを使う。
-    public func prepareStreamSelection(scope: StreamSelectionScope) async {
+    public func prepareStreamSelection(withinHours hours: Int) async {
         guard streamSelectionRows == nil, !isOpeningTodaysStreams, !isPreparingStreamSelection,
               !isSortingSubtabs else { return }
         guard let source = youtubeSourcePane else {
-            warningMessage = localized(needsYouTubePageMessage(for: scope))
+            warningMessage = localized(.配信を開くにはYouTubeのページを開いてください)
             return
         }
         isPreparingStreamSelection = true
         defer { isPreparingStreamSelection = false }
         switch await source.fetchYouTubeSubscriptionStreams() {
         case let .success(candidates):
-            let streams: [YouTubeStreamCandidate]
-            switch scope {
-            case .today: streams = todaysYouTubeStreams(candidates)
-            case .next12Hours: streams = upcomingYouTubeStreamsWithin12Hours(candidates)
-            }
+            let streams = upcomingYouTubeStreams(candidates, withinHours: hours)
             let openedVideoIDs = Set(panes.compactMap { youtubeVideoID(from: $0.currentURL) })
             let newStreams = streams.filter { !openedVideoIDs.contains($0.videoID) }
             guard !newStreams.isEmpty else {
-                warningMessage = localized(noStreamsMessage(for: scope))
+                warningMessage = localized(.時間後までの配信はありませんまたはすでにすべて開いています(hours))
                 return
             }
             streamSelectionRows = sortedYouTubeStreamsByStartAscending(newStreams).map(StreamSelectionRow.init)
         case .failure(.notSignedIn):
             warningMessage = localized(.youTubeにログインしてください)
         case .failure:
-            warningMessage = localized(fetchFailedMessage(for: scope))
+            warningMessage = localized(.配信を取得できませんでした)
         }
     }
 
@@ -675,27 +665,6 @@ public final class AppViewModel: ObservableObject {
         // 通常ページなど開始時刻が取れないタブが混ざるのは正常なため、警告は出さない。
         let startTimes = await scheduledStartTimes(for: subtabs, known: knownStartTimes)
         applySubtabSort(startTimes: startTimes, ascending: false, warnsWhenUnknown: false)
-    }
-
-    private func needsYouTubePageMessage(for scope: StreamSelectionScope) -> LocalizedStringResource {
-        switch scope {
-        case .today: return .今日の配信を一括で開くにはYouTubeのページを開いてください
-        case .next12Hours: return .今から12時間後までの配信を開くにはYouTubeのページを開いてください
-        }
-    }
-
-    private func noStreamsMessage(for scope: StreamSelectionScope) -> LocalizedStringResource {
-        switch scope {
-        case .today: return .今日の配信はありませんまたはすでにすべて開いています
-        case .next12Hours: return .今から12時間後までの配信はありませんまたはすでにすべて開いています
-        }
-    }
-
-    private func fetchFailedMessage(for scope: StreamSelectionScope) -> LocalizedStringResource {
-        switch scope {
-        case .today: return .今日の配信を取得できませんでした
-        case .next12Hours: return .今から12時間後までの配信を取得できませんでした
-        }
     }
 
     /// 購読フィードの取得元にするYouTubeペイン。アクティブなYouTubeペインを優先し、
