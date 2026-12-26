@@ -117,44 +117,32 @@ final class DomainTests: XCTestCase {
         XCTAssertFalse(isYouTubeURL("not a url"))
     }
 
-    func testTodaysYouTubeStreams() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let now = parseISO8601Date("2023-11-14T22:00:00Z")!
-        let todayStart = parseISO8601Date("2023-11-14T01:00:00Z")!
-        let tomorrowStart = parseISO8601Date("2023-11-15T01:00:00Z")!
-        let candidates = [
-            // 配信中のものは開始日時が分からなくても今日として扱う。
-            YouTubeStreamCandidate(videoID: "live", title: "Live", isLive: true),
-            YouTubeStreamCandidate(videoID: "today", title: "Today", isLive: false, startEpoch: todayStart.timeIntervalSince1970),
-            YouTubeStreamCandidate(videoID: "tomorrow", title: "Tomorrow", isLive: false, startEpoch: tomorrowStart.timeIntervalSince1970),
-            YouTubeStreamCandidate(videoID: "iso", title: "ISO", isLive: false, startTimestamp: "2023-11-14T12:00:00Z"),
-            YouTubeStreamCandidate(videoID: "unknown", title: "Unknown", isLive: false),
-            YouTubeStreamCandidate(videoID: "today", title: "Duplicate", isLive: false, startEpoch: todayStart.timeIntervalSince1970),
-        ]
-        let selected = todaysYouTubeStreams(candidates, now: now, calendar: calendar)
-        XCTAssertEqual(selected.map(\.videoID), ["live", "today", "iso"])
-    }
-
-    func testUpcomingYouTubeStreamsWithin12Hours() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    func testUpcomingYouTubeStreamsWithinHours() {
         let now = parseISO8601Date("2023-11-14T22:00:00Z")!
         let past = now.addingTimeInterval(-3600)
         let soon = now.addingTimeInterval(3600)
-        let limit = now.addingTimeInterval(12 * 3600)
+        let inTwoHours = now.addingTimeInterval(2 * 3600)
+        let inFourHours = now.addingTimeInterval(4 * 3600)
         let tooLate = now.addingTimeInterval(12 * 3600 + 60)
         let candidates = [
             YouTubeStreamCandidate(videoID: "live", title: "Live", isLive: true),
             YouTubeStreamCandidate(videoID: "past", title: "Past", isLive: false, startEpoch: past.timeIntervalSince1970),
             YouTubeStreamCandidate(videoID: "soon", title: "Soon", isLive: false, startEpoch: soon.timeIntervalSince1970),
-            YouTubeStreamCandidate(videoID: "limit", title: "Limit", isLive: false, startTimestamp: "2023-11-15T10:00:00Z"),
+            YouTubeStreamCandidate(videoID: "twoHours", title: "Two Hours", isLive: false, startTimestamp: "2023-11-15T00:00:00Z"),
+            YouTubeStreamCandidate(videoID: "fourHours", title: "Four Hours", isLive: false, startEpoch: inFourHours.timeIntervalSince1970),
             YouTubeStreamCandidate(videoID: "tooLate", title: "Too Late", isLive: false, startEpoch: tooLate.timeIntervalSince1970),
             YouTubeStreamCandidate(videoID: "unknown", title: "Unknown", isLive: false),
             YouTubeStreamCandidate(videoID: "soon", title: "Duplicate", isLive: false, startEpoch: soon.timeIntervalSince1970),
         ]
-        let selected = upcomingYouTubeStreamsWithin12Hours(candidates, now: now)
-        XCTAssertEqual(selected.map(\.videoID), ["live", "soon", "limit"])
+        XCTAssertEqual(upcomingYouTubeStreams(candidates, withinHours: 1, now: now).map(\.videoID),
+                       ["live", "soon"])
+        XCTAssertEqual(upcomingYouTubeStreams(candidates, withinHours: 2, now: now).map(\.videoID),
+                       ["live", "soon", "twoHours"])
+        XCTAssertEqual(upcomingYouTubeStreams(candidates, withinHours: 4, now: now).map(\.videoID),
+                       ["live", "soon", "twoHours", "fourHours"])
+        XCTAssertEqual(upcomingYouTubeStreams(candidates, withinHours: 12, now: now).map(\.videoID),
+                       ["live", "soon", "twoHours", "fourHours"])
+        XCTAssertEqual(inTwoHours, now.addingTimeInterval(2 * 3600))
     }
 
     func testSortedYouTubeStreamsByStartAscending() {

@@ -169,27 +169,13 @@ nonisolated public struct YouTubeStreamCandidate: Equatable, Sendable {
     }
 }
 
-/// 購読フィードの候補から今日の配信だけを選ぶ。
-/// 配信中のものは開始日時が分からなくても含め、配信予定は開始日時が今日のものだけを含める。
+/// 購読フィードの候補から、今から指定時間後までに始まる配信だけを選ぶ。
+/// 配信中のものは開始日時が分からなくても含め、配信予定は開始日時が現在以降かつ指定時間以内のものだけを含める。
 /// 同じ動画IDは先に現れたものを採用する。
-nonisolated public func todaysYouTubeStreams(_ candidates: [YouTubeStreamCandidate],
-                                             now: Date = Date(),
-                                             calendar: Calendar = .current) -> [YouTubeStreamCandidate] {
-    var seen = Set<String>()
-    return candidates.filter { candidate in
-        guard !candidate.videoID.isEmpty, seen.insert(candidate.videoID).inserted else { return false }
-        if candidate.isLive { return true }
-        guard let start = candidate.startsAt else { return false }
-        return calendar.isDate(start, inSameDayAs: now)
-    }
-}
-
-/// 購読フィードの候補から、今から12時間後までに始まる配信だけを選ぶ。
-/// 配信中のものは開始日時が分からなくても含め、配信予定は開始日時が現在以降かつ12時間以内のものだけを含める。
-/// 同じ動画IDは先に現れたものを採用する。
-nonisolated public func upcomingYouTubeStreamsWithin12Hours(_ candidates: [YouTubeStreamCandidate],
-                                                            now: Date = Date()) -> [YouTubeStreamCandidate] {
-    let limit = now.addingTimeInterval(12 * 60 * 60)
+nonisolated public func upcomingYouTubeStreams(_ candidates: [YouTubeStreamCandidate],
+                                               withinHours hours: Int,
+                                               now: Date = Date()) -> [YouTubeStreamCandidate] {
+    let limit = now.addingTimeInterval(Double(max(hours, 0)) * 60 * 60)
     var seen = Set<String>()
     return candidates.filter { candidate in
         guard !candidate.videoID.isEmpty, seen.insert(candidate.videoID).inserted else { return false }

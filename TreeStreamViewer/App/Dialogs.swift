@@ -550,6 +550,7 @@ public struct AboutContent: View {
                             Image(systemName: updateAlertSymbol)
                             Text(message)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
                         .background(updateAlertTint.opacity(0.12))
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(updateAlertTint.opacity(0.4)))
@@ -643,10 +644,10 @@ public struct AboutContent: View {
                     if controller.isChecking { ProgressView().controlSize(.small) }
                     Text(.アップデートを確認)
                 }
-                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .disabled(busy)
+            .frame(maxWidth: .infinity)
         }
     }
 }
