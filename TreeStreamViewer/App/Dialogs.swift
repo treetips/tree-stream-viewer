@@ -18,8 +18,14 @@ public struct AddTabDialog: View {
                 .font(.callout)
             TextEditor(text: $text)
                 .font(.body.monospaced())
+                .scrollContentBackground(.hidden)
+                .padding(6)
                 .frame(width: 640, height: 140)
-                .border(Color(nsColor: .separatorColor))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.04)))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1)
+                )
                 .focused($focused)
             HStack {
                 Button { dismiss() } label: {
@@ -49,6 +55,7 @@ public struct AddTabDialog: View {
             }
         }
         .padding(20)
+        .liquidGlassSheet()
         .onAppear { focused = true }
     }
 }
@@ -193,13 +200,103 @@ private struct TabLayoutPreview: View {
     }
 }
 
-/// 角丸の Liquid Glass カード。macOS 26 未満では Material に落とす。
+/// ガラスシートの内側に置くグループ枠。
+/// ガラスの二重化（ガラス上のガラス）を避けるため、ガラスではなく薄い半透明の塗りとヘアライン枠にする。
 @MainActor
 private func liquidGlassCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
     return content()
-        .liquidGlassBackground(in: shape)
-        .overlay(shape.stroke(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1))
+        .background(shape.fill(Color.primary.opacity(0.03)))
+        .overlay(shape.strokeBorder(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1))
+}
+
+/// macOS 26 未満のガラスシート下地。
+private struct GlassSheetFallbackBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.blendingMode = .behindWindow
+        view.material = .hudWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+/// シートのウィンドウ自体を非不透明・透明背景にし、ガラスが背後のコンテンツを屈折できるようにする。
+private struct GlassSheetWindowConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        GlassSheetWindowProbeView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        (nsView as? GlassSheetWindowProbeView)?.configureWindow()
+    }
+}
+
+private final class GlassSheetWindowProbeView: NSView {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        configureWindow()
+        for delay in [0.05, 0.4, 1.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.configureWindow() }
+        }
+    }
+
+    func configureWindow() {
+        guard let window else { return }
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = true
+        if let contentView = window.contentView {
+            contentView.wantsLayer = true
+            contentView.layer?.backgroundColor = NSColor.clear.cgColor
+            if let superview = contentView.superview {
+                superview.wantsLayer = true
+                superview.layer?.backgroundColor = NSColor.clear.cgColor
+            }
+        }
+        // AppKit のシート用マテリアル（内部に 90% 濃度の塗りを持つ全面レイヤ）を隠す。
+        if let contentLayer = window.contentView?.layer, let rootLayer = contentLayer.superlayer {
+            func hasStrongTint(_ l: CALayer) -> Bool {
+                if (l.backgroundColor?.alpha ?? 0) > 0.5 { return true }
+                return (l.sublayers ?? []).contains { hasStrongTint($0) }
+            }
+            for sibling in rootLayer.sublayers ?? [] where sibling !== contentLayer {
+                if sibling.bounds == contentLayer.bounds, hasStrongTint(sibling) {
+                    sibling.isHidden = true
+                }
+            }
+        }
+    }
+}
+
+private struct LiquidGlassSheetModifier: ViewModifier {
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return content
+            .background {
+                if #available(macOS 26, *) {
+                    Color.clear.glassEffect(
+                        Glass.regular.tint(Color.black.opacity(0.15)),
+                        in: shape)
+                } else {
+                    GlassSheetFallbackBackdrop()
+                        .clipShape(shape)
+                }
+            }
+            .presentationBackground(.clear)
+            .background(GlassSheetWindowConfigurator())
+    }
+}
+
+private extension View {
+    /// シート全体を1枚の Liquid Glass にする外枠。内側のグループ枠には liquidGlassCard を使う。
+    func liquidGlassSheet(cornerRadius: CGFloat = 10) -> some View {
+        modifier(LiquidGlassSheetModifier(cornerRadius: cornerRadius))
+    }
 }
 
 /// 設定ダイアログ。サイドバーで項目を切り替え、右側にグループカード形式で設定を表示する。
@@ -212,10 +309,16 @@ public struct SettingsDialog: View {
     public init(viewModel: AppViewModel) { self.viewModel = viewModel }
 
     public var body: some View {
+        dialogBody
+            .liquidGlassSheet()
+            .frame(width: 720, height: 540)
+    }
+
+    private var dialogBody: some View {
         HStack(spacing: 0) {
             sidebar
                 .frame(width: 190)
-            Divider()
+            Divider().opacity(0.6)
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -233,9 +336,7 @@ public struct SettingsDialog: View {
                 .padding(12)
             }
             .frame(maxWidth: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
         }
-        .frame(width: 720, height: 540)
     }
 
     private var tabTitle: LocalizedStringResource {
@@ -287,7 +388,7 @@ public struct SettingsDialog: View {
         }
         .padding(8)
         .frame(maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Color.primary.opacity(0.03))
     }
 
     private func sidebarItem(title: LocalizedStringResource, systemImage: String, iconColor: Color, tab: Int) -> some View {
