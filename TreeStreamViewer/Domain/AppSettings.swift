@@ -75,8 +75,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
     public var hoverPreviewAudioEnabled: Bool
     /// サブタブが横に何個並んだら改行するか。
     public var subtabColumns: Int
-    /// YouTube の動画画質をタブの表示サイズに応じて自動調整するか。
-    public var youtubeAutoQualityBySizeEnabled: Bool
     /// 前回終了時のウィンドウ位置・サイズとディスプレイ。
     public var windowGeometry: WindowGeometry?
 
@@ -84,7 +82,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
                 windowBorderEnabled: Bool = true,
                 hoverPreviewEnabled: Bool = true, hoverPreviewAudioEnabled: Bool = false,
                 subtabColumns: Int = defaultSubtabColumns,
-                youtubeAutoQualityBySizeEnabled: Bool = false,
                 windowGeometry: WindowGeometry? = nil) {
         self.pinnedURLs = pinnedURLs
         self.appearanceIndex = appearanceIndex
@@ -94,7 +91,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
         self.hoverPreviewEnabled = hoverPreviewEnabled
         self.hoverPreviewAudioEnabled = hoverPreviewAudioEnabled
         self.subtabColumns = subtabColumns
-        self.youtubeAutoQualityBySizeEnabled = youtubeAutoQualityBySizeEnabled
         self.windowGeometry = windowGeometry
     }
 
@@ -110,7 +106,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
         case hoverPreviewEnabled = "hover_preview_enabled"
         case hoverPreviewAudioEnabled = "hover_preview_audio_enabled"
         case subtabColumns = "subtab_columns"
-        case youtubeAutoQualityBySizeEnabled = "youtube_auto_quality_by_size_enabled"
         case windowGeometry = "window_geometry"
     }
 
@@ -124,7 +119,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
         hoverPreviewEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewEnabled) ?? true
         hoverPreviewAudioEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewAudioEnabled) ?? false
         subtabColumns = try c.decodeIfPresent(Int.self, forKey: .subtabColumns) ?? defaultSubtabColumns
-        youtubeAutoQualityBySizeEnabled = try c.decodeIfPresent(Bool.self, forKey: .youtubeAutoQualityBySizeEnabled) ?? false
         windowGeometry = try c.decodeIfPresent(WindowGeometry.self, forKey: .windowGeometry)
     }
 

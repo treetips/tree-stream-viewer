@@ -33,7 +33,6 @@ nonisolated public final class JsonSettingsStore: SettingsStore {
             hoverPreviewEnabled: settings.hoverPreviewEnabled,
             hoverPreviewAudioEnabled: settings.hoverPreviewAudioEnabled,
             subtabColumns: clampedSubtabColumns(settings.subtabColumns),
-            youtubeAutoQualityBySizeEnabled: settings.youtubeAutoQualityBySizeEnabled,
             windowGeometry: sanitizeGeometry(settings.windowGeometry)
         )
     }

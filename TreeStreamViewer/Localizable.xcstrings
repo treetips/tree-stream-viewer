@@ -1672,39 +1672,6 @@
           }
         }
       }
-    },
-    "YouTube設定": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "YouTube Settings"
-          }
-        }
-      }
-    },
-    "タブのサイズに応じて画質を自動調整": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adjust quality automatically by tab size"
-          }
-        }
-      }
-    },
-    "小さなタイルでは画質を下げて再生負荷を抑え表示が大きくなると画質を上げます無効にすると画質は自動に戻ります": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lower quality in smaller tiles to reduce playback load and raise it when tiles grow. Turning this off restores automatic quality."
-          }
-        }
-      }
     }
   },
   "version": "1.0"

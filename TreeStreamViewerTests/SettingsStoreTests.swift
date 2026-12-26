@@ -56,18 +56,6 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(legacy?.subtabColumns, 5)
     }
 
-    func testYouTubeAutoQualitySettingDefaultLegacyAndRoundtrip() {
-        XCTAssertFalse(AppSettings().youtubeAutoQualityBySizeEnabled)
-        let legacy = try? JSONDecoder().decode(AppSettings.self, from: Data("{\"pinned_urls\":[]}".utf8))
-        XCTAssertEqual(legacy?.youtubeAutoQualityBySizeEnabled, false)
-
-        let store = tempStore()
-        defer { try? FileManager.default.removeItem(at: store.path) }
-        store.save(AppSettings(youtubeAutoQualityBySizeEnabled: true))
-        XCTAssertTrue(store.load().youtubeAutoQualityBySizeEnabled)
-        XCTAssertTrue(JsonSettingsStore.sanitize(AppSettings(youtubeAutoQualityBySizeEnabled: true)).youtubeAutoQualityBySizeEnabled)
-    }
-
     func testSanitizePreservesHoverSettings() {
         let sanitized = JsonSettingsStore.sanitize(AppSettings(
             hoverPreviewEnabled: false, hoverPreviewAudioEnabled: true))

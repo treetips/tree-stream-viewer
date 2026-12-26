@@ -699,69 +699,6 @@ nonisolated public enum WebViewScripts {
     })();
     """
 
-    /// YouTube の動画画質をプレーヤーの表示幅に応じて切り替えるスクリプト。
-    /// 表示幅が 1280px 未満なら 480p（`large`）、それ以上なら 1080p（`hd1080`）を候補にし、
-    /// その動画で利用できる近い画質へ切り替える。サイズ区分が変わったときだけ画質を指定し、
-    /// ユーザーが手動で選び直した画質を3秒ごとに上書きしないようにする。無効化時は画質を既定（自動）へ戻す。
-    public static func autoQualityScript(enabled: Bool) -> String {
-        let enabledFlag = enabled ? "true" : "false"
-        return """
-        (() => {
-          const enabled = \(enabledFlag);
-          if (window.__tsvAutoQualityAPI) { window.__tsvAutoQualityAPI.update(enabled); return; }
-          const isYouTube = /(^|\\.)youtube\\.|youtu\\.be/.test(location.hostname);
-          const order = ['highres','hd2160','hd1440','hd1080','hd720','large','medium','small','tiny','auto'];
-          let desired = enabled;
-          let timer = null;
-          let lastApplied = null;
-          let lastVideoKey = null;
-          const targetForWidth = (w) => { return w < 1280 ? 'large' : 'hd1080'; };
-          const pickQuality = (preferred, available) => {
-            if (!available || !available.length) return preferred;
-            if (available.indexOf(preferred) >= 0) return preferred;
-            const pIndex = order.indexOf(preferred);
-            for (let i = pIndex + 1; i < order.length; i++) { if (available.indexOf(order[i]) >= 0) return order[i]; }
-            for (let i = pIndex - 1; i >= 0; i--) { if (available.indexOf(order[i]) >= 0) return order[i]; }
-            return preferred;
-          };
-          const findPlayer = () => {
-            const main = document.getElementById && document.getElementById('movie_player');
-            if (main) return main;
-            return (document.querySelector && document.querySelector('#shorts-player')) || null;
-          };
-          const apply = () => {
-            if (!desired || !isYouTube || document.hidden) return;
-            try {
-              const player = findPlayer();
-              if (!player || !(player.clientWidth > 0) || !player.setPlaybackQuality) return;
-              const levels = player.getAvailableQualityLevels ? player.getAvailableQualityLevels() : null;
-              const level = pickQuality(targetForWidth(player.clientWidth), levels);
-              const videoEl = player.querySelector ? player.querySelector('video') : null;
-              const videoKey = (videoEl && videoEl.currentSrc) || '';
-              if (level && (level !== lastApplied || videoKey !== lastVideoKey)) {
-                player.setPlaybackQuality(level); lastApplied = level; lastVideoKey = videoKey;
-              }
-            } catch (e) {}
-          };
-          const update = (next) => {
-            desired = !!next;
-            if (!desired) {
-              if (timer !== null && typeof clearInterval === 'function') { clearInterval(timer); timer = null; }
-              if (lastApplied !== null) {
-                try { const player = findPlayer(); if (player && player.setPlaybackQuality) player.setPlaybackQuality('default'); } catch (e) {}
-                lastApplied = null; lastVideoKey = null;
-              }
-              return;
-            }
-            if (timer === null) timer = setInterval(apply, 3000);
-            apply();
-          };
-          window.__tsvAutoQualityAPI = { update, apply, targetForWidth, pickQuality };
-          update(desired);
-        })()
-        """
-    }
-
     /// 非表示ペインのメイン動画を一時停止し、再表示時にここで停止したものだけを再開するスクリプト。
     /// ユーザー自身が停止していた動画やホバープレビューの状態には触れない。
     public static func playbackSuspensionScript(suspended: Bool) -> String {
