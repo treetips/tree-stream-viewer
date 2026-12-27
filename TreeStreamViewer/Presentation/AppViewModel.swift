@@ -83,6 +83,14 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var isOpeningTodaysStreams = false
     /// 一括オープンする配信の取得中かどうか。
     @Published public private(set) var isPreparingStreamSelection = false
+    /// 各自動監視の次回実行予定時刻。無効時は nil。
+    @Published public private(set) var nextAutoOpenAt: Date?
+    @Published public private(set) var nextAutoCloseAt: Date?
+    @Published public private(set) var nextAutoRatingAt: Date?
+    /// 各自動監視の処理を現在実行中かどうか。
+    @Published public private(set) var isAutoOpenRunning = false
+    @Published public private(set) var isAutoCloseRunning = false
+    @Published public private(set) var isAutoRatingRunning = false
 
     public let updateController: UpdateController
 
@@ -494,6 +502,12 @@ public final class AppViewModel: ObservableObject {
         autoOpenTask?.cancel()
         autoCloseTask?.cancel()
         autoRatingTask?.cancel()
+        nextAutoOpenAt = nil
+        nextAutoCloseAt = nil
+        nextAutoRatingAt = nil
+        isAutoOpenRunning = false
+        isAutoCloseRunning = false
+        isAutoRatingRunning = false
         isRestoringSession = false
         writeSession()
         saveUserCSS()
@@ -505,34 +519,52 @@ public final class AppViewModel: ObservableObject {
         autoOpenTask?.cancel()
         autoCloseTask?.cancel()
         autoRatingTask?.cancel()
+        nextAutoOpenAt = nil
+        nextAutoCloseAt = nil
+        nextAutoRatingAt = nil
+        isAutoOpenRunning = false
+        isAutoCloseRunning = false
+        isAutoRatingRunning = false
 
         if settings.autoOpenScheduledEnabled {
             let interval = settings.autoOpenScheduledIntervalMinutes
+            nextAutoOpenAt = nextAlignedMonitoringDate(intervalMinutes: interval)
             autoOpenTask = Task { [weak self] in
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(interval * 60))
-                    guard !Task.isCancelled, let self else { return }
+                    guard let self, let fireAt = self.nextAutoOpenAt else { return }
+                    try? await Task.sleep(for: .seconds(max(0, fireAt.timeIntervalSinceNow)))
+                    guard !Task.isCancelled else { return }
                     await self.autoOpenScheduledStreamsNow()
+                    guard !Task.isCancelled, self.settings.autoOpenScheduledEnabled else { return }
+                    self.nextAutoOpenAt = nextAlignedMonitoringDate(intervalMinutes: interval)
                 }
             }
         }
         if settings.autoCloseEndedEnabled {
             let interval = settings.autoCloseEndedIntervalMinutes
+            nextAutoCloseAt = nextAlignedMonitoringDate(intervalMinutes: interval)
             autoCloseTask = Task { [weak self] in
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(interval * 60))
-                    guard !Task.isCancelled, let self else { return }
+                    guard let self, let fireAt = self.nextAutoCloseAt else { return }
+                    try? await Task.sleep(for: .seconds(max(0, fireAt.timeIntervalSinceNow)))
+                    guard !Task.isCancelled else { return }
                     await self.autoCloseEndedStreamsNow()
+                    guard !Task.isCancelled, self.settings.autoCloseEndedEnabled else { return }
+                    self.nextAutoCloseAt = nextAlignedMonitoringDate(intervalMinutes: interval)
                 }
             }
         }
         if settings.autoRatingEnabled {
             let interval = settings.autoRatingIntervalMinutes
+            nextAutoRatingAt = nextAlignedMonitoringDate(intervalMinutes: interval)
             autoRatingTask = Task { [weak self] in
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(interval * 60))
-                    guard !Task.isCancelled, let self else { return }
+                    guard let self, let fireAt = self.nextAutoRatingAt else { return }
+                    try? await Task.sleep(for: .seconds(max(0, fireAt.timeIntervalSinceNow)))
+                    guard !Task.isCancelled else { return }
                     await self.autoRateOpenVideosNow()
+                    guard !Task.isCancelled, self.settings.autoRatingEnabled else { return }
+                    self.nextAutoRatingAt = nextAlignedMonitoringDate(intervalMinutes: interval)
                 }
             }
         }
@@ -542,6 +574,9 @@ public final class AppViewModel: ObservableObject {
     public func autoOpenScheduledStreamsNow() async {
         guard settings.autoOpenScheduledEnabled, !isStreamsBusy, !isSortingSubtabs,
               let source = youtubeSourcePane else { return }
+        isAutoOpenRunning = true
+        nextAutoOpenAt = nil
+        defer { isAutoOpenRunning = false }
         guard case let .success(candidates) = await source.fetchYouTubeSubscriptionStreams() else { return }
         guard settings.autoOpenScheduledEnabled else { return }
         let streams = scheduledYouTubeStreamsToAutoOpen(candidates, withinMinutes: 5)
@@ -555,6 +590,9 @@ public final class AppViewModel: ObservableObject {
     /// 配信・動画が終了したサブタブを閉じる。ピン留めタブは対象にしない。
     public func autoCloseEndedStreamsNow() async {
         guard settings.autoCloseEndedEnabled else { return }
+        isAutoCloseRunning = true
+        nextAutoCloseAt = nil
+        defer { isAutoCloseRunning = false }
         for id in subtabs {
             guard !Task.isCancelled, settings.autoCloseEndedEnabled else { return }
             guard let pane = pane(id: id), !pane.isPinned, await pane.isVideoEnded() else { continue }
@@ -565,6 +603,9 @@ public final class AppViewModel: ObservableObject {
     /// 開いているYouTube動画ページに対して、選択された👍または👎を未評価の場合だけ押す。
     public func autoRateOpenVideosNow() async {
         guard settings.autoRatingEnabled else { return }
+        isAutoRatingRunning = true
+        nextAutoRatingAt = nil
+        defer { isAutoRatingRunning = false }
         let like = settings.autoRatingChoiceIndex == 0
         for pane in panes {
             guard !Task.isCancelled, settings.autoRatingEnabled else { return }

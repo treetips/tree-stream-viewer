@@ -145,6 +145,30 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(inTwoHours, now.addingTimeInterval(2 * 3600))
     }
 
+    func testNextAlignedMonitoringDate() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        func date(_ hour: Int, _ minute: Int, _ second: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: hour, minute: minute, second: second))!
+        }
+        let next15 = nextAlignedMonitoringDate(intervalMinutes: 15, after: date(22, 2), calendar: calendar)
+        XCTAssertEqual(calendar.component(.minute, from: next15), 15)
+        XCTAssertEqual(calendar.component(.second, from: next15), 0)
+        XCTAssertEqual(nextAlignedMonitoringDate(intervalMinutes: 15, after: date(22, 2), calendar: calendar),
+                       date(22, 15))
+        // ちょうど15分の場合も次の枠（22:30）へ進める。
+        XCTAssertEqual(nextAlignedMonitoringDate(intervalMinutes: 15, after: date(22, 15), calendar: calendar),
+                       date(22, 30))
+        XCTAssertEqual(nextAlignedMonitoringDate(intervalMinutes: 15, after: date(22, 50), calendar: calendar),
+                       date(23, 0))
+        XCTAssertEqual(nextAlignedMonitoringDate(intervalMinutes: 30, after: date(22, 2), calendar: calendar),
+                       date(22, 30))
+        XCTAssertEqual(nextAlignedMonitoringDate(intervalMinutes: 30, after: date(22, 40), calendar: calendar),
+                       date(23, 0))
+        XCTAssertEqual(nextAlignedMonitoringDate(intervalMinutes: 60, after: date(22, 2), calendar: calendar),
+                       date(23, 0))
+    }
+
     func testScheduledYouTubeStreamsToAutoOpen() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let candidates = [
