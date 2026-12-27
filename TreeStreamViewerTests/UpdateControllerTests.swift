@@ -231,6 +231,9 @@ final class UpdateControllerTests: XCTestCase {
         }
         controller.relaunch { order.append("quit") }
         XCTAssertEqual(order, ["launch", "quit"])
+        XCTAssertTrue(controller.isRelaunching)
+        controller.relaunch { order.append("quit2") }
+        XCTAssertEqual(order, ["launch", "quit"])
         XCTAssertEqual(updater.launched, [app])
         XCTAssertTrue(updater.restored.isEmpty)
         XCTAssertNil(controller.alert)

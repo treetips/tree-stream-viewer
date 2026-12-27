@@ -203,6 +203,20 @@ public struct AppView: View {
                     .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
                     .allowsHitTesting(false)
             }
+            // 旧プロセスの終了待ちの間は画面全体を覆い、操作や再起動の二重クリックを防ぐ。
+            if viewModel.updateController.isRelaunching {
+                ZStack {
+                    Color.black.opacity(0.45).ignoresSafeArea()
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(.再起動しています)
+                            .font(.body)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .liquidGlassBackground(in: Capsule(), interactive: false)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(minWidth: 1000, minHeight: 700)
@@ -773,6 +787,7 @@ public struct AppView: View {
                     pillIcon(systemImage: "checkmark", disc: PillStyle.green.foreground, glyph: Color(red: 0.047, green: 0.078, blue: 0.055))
                     pillText(.アップデートが完了しました, style: .green)
                     pillActionButton(title: .今すぐ再起動, style: .green) { controller.relaunch() }
+                        .disabled(controller.isRelaunching)
                 }
             case .upToDate:
                 if controller.noUpdateVisible {
