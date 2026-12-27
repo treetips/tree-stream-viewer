@@ -72,7 +72,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var showingSettingsDialog = false
     /// 一括オープンする配信の選択ダイアログに渡す候補。nil のときはダイアログを閉じる。
     @Published public var streamSelectionRows: [StreamSelectionRow]?
-    /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About, 3=ユーザーCSS）。
+    /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About, 3=ユーザーCSS, 4=自動化）。
     @Published public var settingsSelectedTab = 0
     @Published public var warningMessage: String?
     /// ⌘Lでアドレスバーへフォーカスを移して全選択するよう View へ要求するためのトークン。
@@ -96,6 +96,9 @@ public final class AppViewModel: ObservableObject {
     private var nextPaneID: UInt64 = 1
     private var paneSubscriptions: [PaneId: AnyCancellable] = [:]
     private var updateControllerSubscription: AnyCancellable?
+    private var autoOpenTask: Task<Void, Never>?
+    private var autoCloseTask: Task<Void, Never>?
+    private var autoRatingTask: Task<Void, Never>?
 
     public init(settingsStore: any SettingsStore, appUpdater: any AppUpdater, sessionStore: any SessionStore, userCSSStore: any UserCSSStore) {
         self.settingsStore = settingsStore
@@ -114,6 +117,7 @@ public final class AppViewModel: ObservableObject {
         restorePinnedPanes()
         restoreSession()
         updateController.checkBackground()
+        restartAutomationTasks()
     }
 
     // MARK: - 参照
@@ -195,6 +199,72 @@ public final class AppViewModel: ObservableObject {
         get { settings.subtabColumns }
         set {
             settings.subtabColumns = clampedSubtabColumns(newValue)
+            saveSettings()
+        }
+    }
+
+    // MARK: - 自動監視の設定
+
+    public var autoOpenScheduledEnabled: Bool {
+        get { settings.autoOpenScheduledEnabled }
+        set { settings.autoOpenScheduledEnabled = newValue; saveSettings(); restartAutomationTasks() }
+    }
+
+    public var autoOpenScheduledIntervalMinutes: Int {
+        get { settings.autoOpenScheduledIntervalMinutes }
+        set {
+            settings.autoOpenScheduledIntervalMinutes = normalizedAutoMonitorInterval(newValue)
+            saveSettings()
+            restartAutomationTasks()
+        }
+    }
+
+    public var autoCloseEndedEnabled: Bool {
+        get { settings.autoCloseEndedEnabled }
+        set { settings.autoCloseEndedEnabled = newValue; saveSettings(); restartAutomationTasks() }
+    }
+
+    public var autoCloseEndedIntervalMinutes: Int {
+        get { settings.autoCloseEndedIntervalMinutes }
+        set {
+            settings.autoCloseEndedIntervalMinutes = normalizedAutoMonitorInterval(newValue)
+            saveSettings()
+            restartAutomationTasks()
+        }
+    }
+
+    public var autoRatingEnabled: Bool {
+        get { settings.autoRatingEnabled }
+        set { settings.autoRatingEnabled = newValue; saveSettings(); restartAutomationTasks() }
+    }
+
+    public var autoRatingIntervalMinutes: Int {
+        get { settings.autoRatingIntervalMinutes }
+        set {
+            settings.autoRatingIntervalMinutes = normalizedAutoMonitorInterval(newValue)
+            saveSettings()
+            restartAutomationTasks()
+        }
+    }
+
+    /// 自動評価の選択（0=設定しない, 1=👍, 2=👎）。
+    public var autoRatingSelection: Int {
+        get {
+            guard settings.autoRatingEnabled else { return 0 }
+            return settings.autoRatingChoiceIndex == 0 ? 1 : 2
+        }
+        set {
+            settings.autoRatingEnabled = newValue != 0
+            if newValue != 0 { settings.autoRatingChoiceIndex = newValue == 2 ? 1 : 0 }
+            saveSettings()
+            restartAutomationTasks()
+        }
+    }
+
+    public var autoRatingChoiceIndex: Int {
+        get { settings.autoRatingChoiceIndex }
+        set {
+            settings.autoRatingChoiceIndex = (0...1).contains(newValue) ? newValue : 0
             saveSettings()
         }
     }
@@ -421,9 +491,85 @@ public final class AppViewModel: ObservableObject {
     public func persistSession() {
         sessionSaveTask?.cancel()
         userCSSSaveTask?.cancel()
+        autoOpenTask?.cancel()
+        autoCloseTask?.cancel()
+        autoRatingTask?.cancel()
         isRestoringSession = false
         writeSession()
         saveUserCSS()
+    }
+
+    // MARK: - 自動監視
+
+    private func restartAutomationTasks() {
+        autoOpenTask?.cancel()
+        autoCloseTask?.cancel()
+        autoRatingTask?.cancel()
+
+        if settings.autoOpenScheduledEnabled {
+            let interval = settings.autoOpenScheduledIntervalMinutes
+            autoOpenTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(interval * 60))
+                    guard !Task.isCancelled, let self else { return }
+                    await self.autoOpenScheduledStreamsNow()
+                }
+            }
+        }
+        if settings.autoCloseEndedEnabled {
+            let interval = settings.autoCloseEndedIntervalMinutes
+            autoCloseTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(interval * 60))
+                    guard !Task.isCancelled, let self else { return }
+                    await self.autoCloseEndedStreamsNow()
+                }
+            }
+        }
+        if settings.autoRatingEnabled {
+            let interval = settings.autoRatingIntervalMinutes
+            autoRatingTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(interval * 60))
+                    guard !Task.isCancelled, let self else { return }
+                    await self.autoRateOpenVideosNow()
+                }
+            }
+        }
+    }
+
+    /// 監視時点から5分後までに始まる配信予定を購読フィードから取得し、未オープンのものだけサブタブで開く。
+    public func autoOpenScheduledStreamsNow() async {
+        guard settings.autoOpenScheduledEnabled, !isStreamsBusy, !isSortingSubtabs,
+              let source = youtubeSourcePane else { return }
+        guard case let .success(candidates) = await source.fetchYouTubeSubscriptionStreams() else { return }
+        guard settings.autoOpenScheduledEnabled else { return }
+        let streams = scheduledYouTubeStreamsToAutoOpen(candidates, withinMinutes: 5)
+        for stream in sortedYouTubeStreamsByStartAscending(streams) {
+            guard !Task.isCancelled else { return }
+            let url = "https://www.youtube.com/watch?v=\(stream.videoID)"
+            createSubtab(url: url)
+        }
+    }
+
+    /// 配信・動画が終了したサブタブを閉じる。ピン留めタブは対象にしない。
+    public func autoCloseEndedStreamsNow() async {
+        guard settings.autoCloseEndedEnabled else { return }
+        for id in subtabs {
+            guard !Task.isCancelled, settings.autoCloseEndedEnabled else { return }
+            guard let pane = pane(id: id), !pane.isPinned, await pane.isVideoEnded() else { continue }
+            closePane(id, force: false)
+        }
+    }
+
+    /// 開いているYouTube動画ページに対して、選択された👍または👎を未評価の場合だけ押す。
+    public func autoRateOpenVideosNow() async {
+        guard settings.autoRatingEnabled else { return }
+        let like = settings.autoRatingChoiceIndex == 0
+        for pane in panes {
+            guard !Task.isCancelled, settings.autoRatingEnabled else { return }
+            _ = await pane.clickAutoRating(like: like)
+        }
     }
 
     @discardableResult

@@ -587,6 +587,52 @@ nonisolated public enum WebViewScripts {
     return __tsvPayload;
     """
 
+    /// メイン動画が終了したかどうかを返す。一時停止や配信予定の待機画面は終了とみなさない。
+    public static let videoEndedScript = """
+    (() => {
+      try {
+        const player = document.querySelector('#movie_player');
+        const v = (player && player.querySelector('video')) || document.querySelector('video');
+        if (v && v.ended) return true;
+        return false;
+      } catch (e) { return false; }
+    })()
+    """
+
+    /// YouTubeの高評価または低評価ボタンを1回クリックする。
+    /// すでに高評価・低評価のどちらかが押されている場合は何もしない。戻り値は実際に押したかどうか。
+    public static func autoRatingScript(like: Bool) -> String {
+        let likeFlag = like ? "true" : "false"
+        return """
+        (() => {
+          try {
+            const likeWanted = \(likeFlag);
+            const containers = Array.from(document.querySelectorAll('segmented-like-dislike-button-view-model, ytd-segmented-like-dislike-button-renderer'));
+            const scope = containers.find((c) => c.querySelector('button')) || document.querySelector('ytd-watch-metadata') || document;
+            const buttons = Array.from(scope.querySelectorAll('button'));
+            const labelOf = (b) => String(b.getAttribute('aria-label') || b.title || '').toLowerCase();
+            const isDislikeLabel = (s) => s.includes('dislike') || s.includes('低評価');
+            const isLikeLabel = (s) => !isDislikeLabel(s) && (s.includes('like') || s.includes('いいね') || s.includes('高評価'));
+            let likeBtn = buttons.find((b) => isLikeLabel(labelOf(b))) || null;
+            let dislikeBtn = buttons.find((b) => isDislikeLabel(labelOf(b))) || null;
+            if ((!likeBtn || !dislikeBtn) && containers.length > 0) {
+              const groupButtons = Array.from(containers[0].querySelectorAll('button'));
+              if (groupButtons.length >= 2) {
+                likeBtn = likeBtn || groupButtons[0];
+                dislikeBtn = dislikeBtn || groupButtons[1];
+              }
+            }
+            const pressed = (b) => b && (b.getAttribute('aria-pressed') === 'true' || b.classList.contains('is-liked') || b.classList.contains('is-disliked'));
+            if (pressed(likeBtn) || pressed(dislikeBtn)) return false;
+            const target = likeWanted ? likeBtn : dislikeBtn;
+            if (!target) return false;
+            target.click();
+            return true;
+          } catch (e) { return false; }
+        })()
+        """
+    }
+
     /// ページ内の video 要素へミュート状態とホバープレビュー方針を適用するスクリプト。
     /// YouTubeのメインプレーヤー（`#movie_player` 内）とショートのプレーヤー（`#shorts-player` 内）はペインのミュート中だけ強制ミュートし、解除時は元のミュート状態へ戻す。
     /// 強制ミュート中にページ側がミュートを解除した場合は、解除後の状態を新しい元の状態として記録する。

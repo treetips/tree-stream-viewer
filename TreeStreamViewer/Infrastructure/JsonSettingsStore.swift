@@ -39,7 +39,14 @@ nonisolated public final class JsonSettingsStore: SettingsStore {
             glassUseSeparateDarkTint: settings.glassUseSeparateDarkTint,
             glassLightTintOpacity: clampedTintOpacity(settings.glassLightTintOpacity),
             glassFollowsThemeColor: settings.glassFollowsThemeColor,
-            windowGeometry: sanitizeGeometry(settings.windowGeometry)
+            windowGeometry: sanitizeGeometry(settings.windowGeometry),
+            autoOpenScheduledEnabled: settings.autoOpenScheduledEnabled,
+            autoOpenScheduledIntervalMinutes: normalizedAutoMonitorInterval(settings.autoOpenScheduledIntervalMinutes),
+            autoCloseEndedEnabled: settings.autoCloseEndedEnabled,
+            autoCloseEndedIntervalMinutes: normalizedAutoMonitorInterval(settings.autoCloseEndedIntervalMinutes),
+            autoRatingEnabled: settings.autoRatingEnabled,
+            autoRatingIntervalMinutes: normalizedAutoMonitorInterval(settings.autoRatingIntervalMinutes),
+            autoRatingChoiceIndex: (0...1).contains(settings.autoRatingChoiceIndex) ? settings.autoRatingChoiceIndex : 0
         )
     }
 

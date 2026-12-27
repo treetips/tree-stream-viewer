@@ -325,6 +325,7 @@ public struct SettingsDialog: View {
         case 1: return .ピン留め設定
         case 2: return "About"
         case 3: return .ユーザーCss
+        case 4: return "YouTube"
         default: return .基本設定
         }
     }
@@ -334,6 +335,7 @@ public struct SettingsDialog: View {
         switch viewModel.settingsSelectedTab {
         case 1: pinnedTab
         case 3: userCSSTab
+        case 4: automationTab
         case 2: AboutContent(viewModel: viewModel)
         default: generalTab
         }
@@ -363,6 +365,8 @@ public struct SettingsDialog: View {
                         iconColor: Color(red: 0.04, green: 0.52, blue: 1.0), tab: 1)
             sidebarItem(title: .ユーザーCss, systemImage: "paintbrush.fill",
                         iconColor: Color(red: 0.95, green: 0.55, blue: 0.15), tab: 3)
+            sidebarItem(title: "YouTube", systemImage: "play.rectangle.fill",
+                        iconColor: Color(red: 1.0, green: 0.0, blue: 0.0), tab: 4)
             Spacer()
             sidebarItem(title: "About", systemImage: "info.circle",
                         iconColor: Color(red: 0.56, green: 0.56, blue: 0.58), tab: 2)
@@ -669,6 +673,102 @@ public struct SettingsDialog: View {
             }
         }
     }
+    private var automationTab: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            liquidGlassCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow(label: .配信予定枠を自動で開く) {
+                        Toggle("", isOn: Binding(get: { viewModel.autoOpenScheduledEnabled }, set: { viewModel.autoOpenScheduledEnabled = $0 }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+                    Divider().padding(.horizontal, 16)
+                    monitorIntervalRow(minutes: Binding(
+                        get: { viewModel.autoOpenScheduledIntervalMinutes },
+                        set: { viewModel.autoOpenScheduledIntervalMinutes = $0 }))
+                    .disabled(!viewModel.autoOpenScheduledEnabled)
+                    automationNote(.監視時点から5分後までの配信予定枠を自動で開きます)
+                }
+            }
+            liquidGlassCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow(label: .配信終了枠を自動で閉じる) {
+                        Toggle("", isOn: Binding(get: { viewModel.autoCloseEndedEnabled }, set: { viewModel.autoCloseEndedEnabled = $0 }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+                    Divider().padding(.horizontal, 16)
+                    monitorIntervalRow(minutes: Binding(
+                        get: { viewModel.autoCloseEndedIntervalMinutes },
+                        set: { viewModel.autoCloseEndedIntervalMinutes = $0 }))
+                    .disabled(!viewModel.autoCloseEndedEnabled)
+                    automationNote(.終了した配信・動画を自動で閉じます)
+                }
+            }
+            liquidGlassCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow(label: .自動評価) {
+                        Picker("", selection: Binding(
+                            get: { viewModel.autoRatingSelection },
+                            set: { viewModel.autoRatingSelection = $0 })) {
+                            Text(.設定しない).tag(0)
+                            Text(verbatim: "👍️").tag(1)
+                            Text(verbatim: "👎️").tag(2)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.radioGroup)
+                        .horizontalRadioGroupLayout()
+                    }
+                    Divider().padding(.horizontal, 16)
+                    monitorIntervalRow(minutes: Binding(
+                        get: { viewModel.autoRatingIntervalMinutes },
+                        set: { viewModel.autoRatingIntervalMinutes = $0 }))
+                    .disabled(viewModel.autoRatingSelection == 0)
+                    automationNote(.開いている全てのタブで自動的に評価をクリックします)
+                }
+            }
+        }
+    }
+
+    private func monitorIntervalRow(minutes: Binding<Int>) -> some View {
+        let options = autoMonitorIntervalOptions
+        let currentIndex = options.firstIndex(of: minutes.wrappedValue) ?? 0
+        return settingsRow(label: .監視間隔) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Slider(value: Binding(
+                        get: { Double(currentIndex) },
+                        set: { index in
+                            let position = Int(index.rounded())
+                            if options.indices.contains(position) { minutes.wrappedValue = options[position] }
+                        }), in: 0...Double(max(options.count - 1, 0)), step: 1)
+                    .frame(width: 150)
+                    Text(.分(minutes.wrappedValue))
+                        .font(.callout.monospacedDigit())
+                        .frame(width: 44, alignment: .trailing)
+                }
+                HStack {
+                    Text(.分(options[0]))
+                    Spacer()
+                    Text(.分(options[min(1, options.count - 1)]))
+                    Spacer()
+                    Text(.分(options[max(options.count - 1, 0)]))
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(width: 150)
+            }
+        }
+    }
+
+    private func automationNote(_ text: LocalizedStringResource) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+    }
+
     private func submitPinned() {
         let raw = pinnedURLText
         if raw.trimmingCharacters(in: .whitespaces).isEmpty { return }

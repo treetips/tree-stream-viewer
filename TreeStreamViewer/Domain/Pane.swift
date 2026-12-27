@@ -217,6 +217,29 @@ nonisolated public func sortedYouTubeStreamsByStartDescending(_ streams: [YouTub
     return (sortedKnown + unknown).map(\.element)
 }
 
+/// 自動監視の監視間隔として選べる分数（初期値は15分）。
+nonisolated public let autoMonitorIntervalOptions = [15, 30, 60]
+nonisolated public let defaultAutoMonitorIntervalMinutes = 15
+
+/// 監視間隔を選択肢（15・30・60分）のいずれかへ正規化する。範囲外は15分へ戻す。
+nonisolated public func normalizedAutoMonitorInterval(_ minutes: Int) -> Int {
+    autoMonitorIntervalOptions.contains(minutes) ? minutes : defaultAutoMonitorIntervalMinutes
+}
+
+/// 自動で開く配信予定の対象を選ぶ。配信中ではない予定のうち、現在から指定分数以内に始まるものを対象にする。
+/// 同じ動画IDは先に現れたものを採用する。
+nonisolated public func scheduledYouTubeStreamsToAutoOpen(_ candidates: [YouTubeStreamCandidate],
+                                                           withinMinutes minutes: Int = 5,
+                                                           now: Date = Date()) -> [YouTubeStreamCandidate] {
+    let limit = now.addingTimeInterval(Double(max(minutes, 0)) * 60)
+    var seen = Set<String>()
+    return candidates.filter { candidate in
+        guard !candidate.isLive, !candidate.videoID.isEmpty, seen.insert(candidate.videoID).inserted,
+              let start = candidate.startsAt else { return false }
+        return start >= now && start <= limit
+    }
+}
+
 /// サブタブを配信予定時間の順に並び替えた結果を返す。昇順は早く始まる順、降順は遅く始まる順。
 /// 時刻が不明なタブは元の順序を保ったまま末尾に残し、同刻のタブも元の順序を保つ（安定ソート）。
 nonisolated public func sortedSubtabsByStartTime(_ subtabs: [PaneId], startTimes: [PaneId: Date], ascending: Bool) -> [PaneId] {

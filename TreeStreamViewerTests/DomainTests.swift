@@ -145,6 +145,28 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(inTwoHours, now.addingTimeInterval(2 * 3600))
     }
 
+    func testScheduledYouTubeStreamsToAutoOpen() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let candidates = [
+            YouTubeStreamCandidate(videoID: "live", title: "Live", isLive: true),
+            YouTubeStreamCandidate(videoID: "soon", title: "Soon", isLive: false, startEpoch: now.timeIntervalSince1970 + 180),
+            YouTubeStreamCandidate(videoID: "edge", title: "Edge", isLive: false, startEpoch: now.timeIntervalSince1970 + 300),
+            YouTubeStreamCandidate(videoID: "later", title: "Later", isLive: false, startEpoch: now.timeIntervalSince1970 + 301),
+            YouTubeStreamCandidate(videoID: "past", title: "Past", isLive: false, startEpoch: now.timeIntervalSince1970 - 1),
+            YouTubeStreamCandidate(videoID: "unknown", title: "Unknown", isLive: false),
+            YouTubeStreamCandidate(videoID: "soon", title: "Duplicate", isLive: false, startEpoch: now.timeIntervalSince1970 + 200),
+        ]
+        XCTAssertEqual(scheduledYouTubeStreamsToAutoOpen(candidates, now: now).map(\.videoID), ["soon", "edge"])
+    }
+
+    func testNormalizedAutoMonitorInterval() {
+        XCTAssertEqual(normalizedAutoMonitorInterval(15), 15)
+        XCTAssertEqual(normalizedAutoMonitorInterval(30), 30)
+        XCTAssertEqual(normalizedAutoMonitorInterval(60), 60)
+        XCTAssertEqual(normalizedAutoMonitorInterval(45), 15)
+        XCTAssertEqual(normalizedAutoMonitorInterval(0), 15)
+    }
+
     func testSortedYouTubeStreamsByStartAscending() {
         let early = Date(timeIntervalSince1970: 1_000)
         let late = Date(timeIntervalSince1970: 2_000)
