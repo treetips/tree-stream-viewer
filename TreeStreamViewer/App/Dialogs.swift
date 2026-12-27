@@ -55,7 +55,7 @@ public struct AddTabDialog: View {
             }
         }
         .padding(20)
-        .liquidGlassSheet()
+        .liquidGlassSheet(settings: viewModel.settings)
         .onAppear { focused = true }
     }
 }
@@ -210,19 +210,6 @@ private func liquidGlassCard<Content: View>(@ViewBuilder content: () -> Content)
         .overlay(shape.strokeBorder(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1))
 }
 
-/// macOS 26 未満のガラスシート下地。
-private struct GlassSheetFallbackBackdrop: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.blendingMode = .behindWindow
-        view.material = .hudWindow
-        view.state = .active
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
-}
-
 /// シートのウィンドウ自体を非不透明・透明背景にし、ガラスが背後のコンテンツを屈折できるようにする。
 private struct GlassSheetWindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
@@ -272,20 +259,14 @@ private final class GlassSheetWindowProbeView: NSView {
 }
 
 private struct LiquidGlassSheetModifier: ViewModifier {
+    let settings: AppSettings
     let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return content
             .background {
-                if #available(macOS 26, *) {
-                    Color.clear.glassEffect(
-                        Glass.regular.tint(Color.black.opacity(0.15)),
-                        in: shape)
-                } else {
-                    GlassSheetFallbackBackdrop()
-                        .clipShape(shape)
-                }
+                ConfigurableGlassBackground(settings: settings, shape: shape)
             }
             .presentationBackground(.clear)
             .background(GlassSheetWindowConfigurator())
@@ -294,8 +275,8 @@ private struct LiquidGlassSheetModifier: ViewModifier {
 
 private extension View {
     /// シート全体を1枚の Liquid Glass にする外枠。内側のグループ枠には liquidGlassCard を使う。
-    func liquidGlassSheet(cornerRadius: CGFloat = 10) -> some View {
-        modifier(LiquidGlassSheetModifier(cornerRadius: cornerRadius))
+    func liquidGlassSheet(settings: AppSettings, cornerRadius: CGFloat = 10) -> some View {
+        modifier(LiquidGlassSheetModifier(settings: settings, cornerRadius: cornerRadius))
     }
 }
 
@@ -310,7 +291,7 @@ public struct SettingsDialog: View {
 
     public var body: some View {
         dialogBody
-            .liquidGlassSheet()
+            .liquidGlassSheet(settings: viewModel.settings)
             .frame(width: 720, height: 540)
     }
 
@@ -509,6 +490,92 @@ public struct SettingsDialog: View {
                     }
                     .disabled(!viewModel.hoverPreviewEnabled)
                 }
+            }
+            liquidGlassCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow(label: "Liquid Glass") {
+                        Toggle("", isOn: Binding(get: { viewModel.glassEnabled }, set: { viewModel.glassEnabled = $0 }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Divider().padding(.horizontal, 16)
+                        settingsRow(label: .ガラスの厚み) {
+                            Picker("", selection: Binding(
+                                get: { viewModel.glassStyleIndex },
+                                set: { viewModel.glassStyleIndex = $0 }
+                            )) {
+                                Text(.薄い).tag(0)
+                                Text(.標準).tag(1)
+                                Text(.厚い).tag(2)
+                                Text(.クリア).tag(3)
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(width: 260)
+                        }
+                        Divider().padding(.horizontal, 16)
+                        glassSliderRow(
+                            label: .ティントの濃さ,
+                            value: Binding(get: { viewModel.glassTintOpacity }, set: { viewModel.glassTintOpacity = $0 }),
+                            subtitle: .見た目の厚みと透明度をティントの濃さで調整します
+                        )
+                        Divider().padding(.horizontal, 16)
+                        settingsRow(label: .ライト／ダークでティントを分ける) {
+                            Toggle("", isOn: Binding(get: { viewModel.glassUseSeparateDarkTint }, set: { viewModel.glassUseSeparateDarkTint = $0 }))
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
+                        if viewModel.glassUseSeparateDarkTint {
+                            Divider().padding(.horizontal, 16)
+                            glassSliderRow(
+                                label: .ライト時のティントの濃さ,
+                                value: Binding(get: { viewModel.glassLightTintOpacity }, set: { viewModel.glassLightTintOpacity = $0 })
+                            )
+                        }
+                        Divider().padding(.horizontal, 16)
+                        settingsRow(label: .ページのテーマ色に合わせる) {
+                            Toggle("", isOn: Binding(get: { viewModel.glassFollowsThemeColor }, set: { viewModel.glassFollowsThemeColor = $0 }))
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
+                    }
+                    .disabled(!viewModel.glassEnabled)
+                    Divider().padding(.horizontal, 16)
+                    HStack {
+                        Spacer()
+                        Button(LocalizedStringResource("Liquid Glass設定をリセット")) { viewModel.resetLiquidGlassSettings() }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+            }
+        }
+    }
+
+    private func glassSliderRow(
+        label: LocalizedStringResource,
+        value: Binding<Double>,
+        subtitle: LocalizedStringResource? = nil
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            settingsRow(label: label) {
+                HStack(spacing: 8) {
+                    Slider(value: value, in: 0.0...0.6, step: 0.01)
+                        .frame(width: 180)
+                    Text("\(Int((value.wrappedValue * 100).rounded()))%")
+                        .font(.caption.monospacedDigit())
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
             }
         }
     }

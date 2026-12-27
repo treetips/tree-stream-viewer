@@ -75,6 +75,18 @@ nonisolated public struct AppSettings: Codable, Equatable {
     public var hoverPreviewAudioEnabled: Bool
     /// サブタブが横に何個並んだら改行するか。
     public var subtabColumns: Int
+    /// Liquid Glass を有効にするか。無効時は macOS 26 未満と同じ Material に落とす。
+    public var glassEnabled: Bool
+    /// ガラスの厚み（0: thin, 1: regular, 2: thick, 3: clear）。屈折の強さに対応する。
+    public var glassStyleIndex: Int
+    /// ダークモード時のティント不透明度（0.0〜0.6）。
+    public var glassTintOpacity: Double
+    /// ライト／ダークでティント不透明度を分けるか。
+    public var glassUseSeparateDarkTint: Bool
+    /// ライトモード時のティント不透明度（0.0〜0.6）。
+    public var glassLightTintOpacity: Double
+    /// ページの theme-color をガラスのティントへ反映するか。
+    public var glassFollowsThemeColor: Bool
     /// 前回終了時のウィンドウ位置・サイズとディスプレイ。
     public var windowGeometry: WindowGeometry?
 
@@ -82,6 +94,12 @@ nonisolated public struct AppSettings: Codable, Equatable {
                 windowBorderEnabled: Bool = true,
                 hoverPreviewEnabled: Bool = true, hoverPreviewAudioEnabled: Bool = false,
                 subtabColumns: Int = defaultSubtabColumns,
+                glassEnabled: Bool = true,
+                glassStyleIndex: Int = 1,
+                glassTintOpacity: Double = 0.30,
+                glassUseSeparateDarkTint: Bool = false,
+                glassLightTintOpacity: Double = 0.15,
+                glassFollowsThemeColor: Bool = false,
                 windowGeometry: WindowGeometry? = nil) {
         self.pinnedURLs = pinnedURLs
         self.appearanceIndex = appearanceIndex
@@ -91,6 +109,12 @@ nonisolated public struct AppSettings: Codable, Equatable {
         self.hoverPreviewEnabled = hoverPreviewEnabled
         self.hoverPreviewAudioEnabled = hoverPreviewAudioEnabled
         self.subtabColumns = subtabColumns
+        self.glassEnabled = glassEnabled
+        self.glassStyleIndex = glassStyleIndex
+        self.glassTintOpacity = glassTintOpacity
+        self.glassUseSeparateDarkTint = glassUseSeparateDarkTint
+        self.glassLightTintOpacity = glassLightTintOpacity
+        self.glassFollowsThemeColor = glassFollowsThemeColor
         self.windowGeometry = windowGeometry
     }
 
@@ -106,6 +130,12 @@ nonisolated public struct AppSettings: Codable, Equatable {
         case hoverPreviewEnabled = "hover_preview_enabled"
         case hoverPreviewAudioEnabled = "hover_preview_audio_enabled"
         case subtabColumns = "subtab_columns"
+        case glassEnabled = "glass_enabled"
+        case glassStyleIndex = "glass_style_index"
+        case glassTintOpacity = "glass_tint_opacity"
+        case glassUseSeparateDarkTint = "glass_use_separate_dark_tint"
+        case glassLightTintOpacity = "glass_light_tint_opacity"
+        case glassFollowsThemeColor = "glass_follows_theme_color"
         case windowGeometry = "window_geometry"
     }
 
@@ -119,6 +149,12 @@ nonisolated public struct AppSettings: Codable, Equatable {
         hoverPreviewEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewEnabled) ?? true
         hoverPreviewAudioEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewAudioEnabled) ?? false
         subtabColumns = try c.decodeIfPresent(Int.self, forKey: .subtabColumns) ?? defaultSubtabColumns
+        glassEnabled = try c.decodeIfPresent(Bool.self, forKey: .glassEnabled) ?? true
+        glassStyleIndex = try c.decodeIfPresent(Int.self, forKey: .glassStyleIndex) ?? 1
+        glassTintOpacity = try c.decodeIfPresent(Double.self, forKey: .glassTintOpacity) ?? 0.30
+        glassUseSeparateDarkTint = try c.decodeIfPresent(Bool.self, forKey: .glassUseSeparateDarkTint) ?? false
+        glassLightTintOpacity = try c.decodeIfPresent(Double.self, forKey: .glassLightTintOpacity) ?? 0.15
+        glassFollowsThemeColor = try c.decodeIfPresent(Bool.self, forKey: .glassFollowsThemeColor) ?? false
         windowGeometry = try c.decodeIfPresent(WindowGeometry.self, forKey: .windowGeometry)
     }
 
