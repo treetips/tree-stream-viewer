@@ -18,26 +18,116 @@ private struct DraggedSubtabPreview: View {
     }
 }
 
-/// ツールバー上のボタンをピルボタンとして描く。
-/// システムのボーダー付きスタイルはダークモードで濃い背景に青文字となり視認性が下がるため、背景・文字色・枠を明示する。
-/// 背景は Liquid Glass（macOS 26〜）とし、旧OSでは Material に落とす。無効時はインタラクティブな光沢を付けない。
-private struct ToolbarPillModifier: ViewModifier {
-    let borderColor: Color
-    var isInteractive: Bool = true
+/// ツールバー内のカプセル部品に、二重ガラスを避けたまま白い反射エッジを付ける修飾子。
+/// グラデーションの外枠・内側ハイライト・面のツヤを重ね、平面的な単色枠線ののっぺり感を抑える。
+struct ToolbarSpecularRimModifier: ViewModifier {
+    var isEnabled: Bool = true
+    var isHighlighted: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isDark: Bool { colorScheme == .dark }
+    private var boost: Double { isHighlighted ? 0.15 : 0 }
+
     func body(content: Content) -> some View {
         content
-            .background(Capsule().fill(Color.primary.opacity(0.04)))
+            .background(
+                Capsule().fill(
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.white.opacity(isEnabled ? (isDark ? 0.10 : 0.26) : 0.02), location: 0),
+                            .init(color: Color.primary.opacity(isEnabled ? 0.03 : 0.01), location: 0.55),
+                            .init(color: Color.black.opacity(isEnabled ? (isDark ? 0.12 : 0.04) : 0.01), location: 1)
+                        ],
+                        startPoint: .top, endPoint: .bottom))
+            )
+            // 下地の細いヘアライン。ライトモードでも白いハイライトの輪郭が消えないようにする。
             .overlay(
                 Capsule()
-                    .strokeBorder(borderColor, lineWidth: 1)
+                    .strokeBorder(Color.primary.opacity(isEnabled ? (isDark ? 0.14 : 0.16) : 0.08), lineWidth: 1)
+                    .allowsHitTesting(false)
+            )
+            // 外側のスペキュラ縁。左上の光が強く、下辺へ向かって弱まる反射を表現する。
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.white.opacity(isEnabled ? min(0.88, (isDark ? 0.62 : 0.90) + boost) : 0.18), location: 0),
+                                .init(color: Color.white.opacity(isEnabled ? (isDark ? 0.42 : 0.65) : 0.12), location: 0.30),
+                                .init(color: Color.white.opacity(isEnabled ? 0.12 : 0.06), location: 0.68),
+                                .init(color: Color.white.opacity(isEnabled ? (isDark ? 0.26 : 0.40) : 0.12), location: 1)
+                            ],
+                            startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1)
+                    .allowsHitTesting(false)
+            )
+            // 外枠の1pt内側に置く内側ハイライト。透明な縁の厚みを表現する。
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.white.opacity(isEnabled ? (isDark ? 0.32 : 0.60) : 0.08), location: 0),
+                                .init(color: Color.white.opacity(isEnabled ? (isDark ? 0.10 : 0.22) : 0.03), location: 0.55),
+                                .init(color: Color.white.opacity(0), location: 1)
+                            ],
+                            startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1)
+                    .padding(1)
                     .allowsHitTesting(false)
             )
     }
 }
 
-private extension View {
-    func toolbarPill(borderColor: Color, isInteractive: Bool = true) -> some View {
-        modifier(ToolbarPillModifier(borderColor: borderColor, isInteractive: isInteractive))
+extension View {
+    func toolbarSpecularRim(isEnabled: Bool = true, isHighlighted: Bool = false) -> some View {
+        modifier(ToolbarSpecularRimModifier(isEnabled: isEnabled, isHighlighted: isHighlighted))
+    }
+}
+
+/// タブ（ピン留め・グループ・サブタブ）の背景。OS標準のLiquid Glassまたは従来の塗りと枠を適用する。
+struct TabChipGlassModifier: ViewModifier {
+    var isActive: Bool
+    var nativeGlass: Bool
+    var showsInactiveBackground: Bool = true
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *), nativeGlass {
+            if !isActive && !showsInactiveBackground {
+                content
+            } else {
+                // タブが隣接して1つに結合しないよう、結合コンテナは使わず1枚ずつ独立したガラス面にする。
+                let glass = isActive
+                    ? Glass.regular.tint(Color.accentColor.opacity(0.30)).interactive()
+                    : Glass.regular.interactive()
+                content.glassEffect(glass, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        } else {
+            content
+                .background {
+                    if isActive {
+                        SelectedTabBackground()
+                    } else if showsInactiveBackground {
+                        Color(nsColor: .controlColor).opacity(0.15)
+                    }
+                }
+                .clipShape(SelectedTabBackground.shape)
+        }
+    }
+}
+
+/// アドレスバーの背景。macOS 26のOS標準ガラスまたはフォールバックの光沢縁カプセルを適用する。
+struct ToolbarAddressGlassModifier: ViewModifier {
+    var nativeGlass: Bool
+    var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *), nativeGlass {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            content.toolbarSpecularRim(isHighlighted: isFocused)
+        }
     }
 }
 
@@ -219,8 +309,8 @@ public struct AppView: View {
                     .frame(maxWidth: .infinity, maxHeight: 24)
                 AutomationStatusStripView(viewModel: viewModel)
                 updatePill
-                iconButton(systemImage: "gearshape", help: .設定) { viewModel.openSettings(tab: 0) }
-                iconButton(systemImage: "info.circle", help: "About") { viewModel.openSettings(tab: 2) }
+                iconButton(systemImage: "gearshape", help: .設定, nativeGlass: viewModel.settings.glassEnabled) { viewModel.openSettings(tab: 0) }
+                iconButton(systemImage: "info.circle", help: "About", nativeGlass: viewModel.settings.glassEnabled) { viewModel.openSettings(tab: 2) }
             }
             .frame(height: 36)
             .padding(.leading, 84)
@@ -289,12 +379,8 @@ public struct AppView: View {
             } label: {
                 FaviconView(faviconURL: pane.faviconURL, fallbackURL: pane.pinnedURL ?? pane.currentURL)
                     .frame(width: 24, height: 24)
-                    .background {
-                        if isActive {
-                            SelectedTabBackground()
-                        }
-                    }
-                    .clipShape(SelectedTabBackground.shape)
+                    .modifier(TabChipGlassModifier(isActive: isActive, nativeGlass: viewModel.settings.glassEnabled,
+                                                   showsInactiveBackground: false))
             }
             .buttonStyle(.plain)
             .help(pane.title == pane.currentURL ? (pane.pinnedURL ?? pane.currentURL) : pane.title)
@@ -324,14 +410,7 @@ public struct AppView: View {
                 }
                 .frame(width: 200, height: 24)
                 .padding(.horizontal, 4)
-                .background {
-                    if isGroupActive {
-                        SelectedTabBackground()
-                    } else {
-                        Color(nsColor: .controlColor).opacity(0.15)
-                    }
-                }
-                .clipShape(SelectedTabBackground.shape)
+                .modifier(TabChipGlassModifier(isActive: isGroupActive, nativeGlass: viewModel.settings.glassEnabled))
             }
             .buttonStyle(.plain)
         }
@@ -376,15 +455,8 @@ public struct AppView: View {
             }
             .frame(width: 160, height: 24)
             .padding(.horizontal, 4)
-            .background {
-                if isActive {
-                    SelectedTabBackground()
-                } else {
-                    Color(nsColor: .controlColor).opacity(0.15)
-                }
-            }
+            .modifier(TabChipGlassModifier(isActive: isActive, nativeGlass: viewModel.settings.glassEnabled))
             .foregroundStyle(Color.primary)
-            .clipShape(SelectedTabBackground.shape)
             .draggable(pane.id) {
                 DraggedSubtabPreview(title: pane.title)
             }
@@ -426,34 +498,42 @@ public struct AppView: View {
         .foregroundStyle(Color.primary)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .toolbarPill(borderColor: Color.primary.opacity(0.2))
+        .toolbarSpecularRim()
     }
 
     /// URLの一括追加、配信枠の一括オープン、並び替えをまとめたプルダウン。
     private var bulkActionDropdown: some View {
         let isBusy = viewModel.isStreamsBusy
         let isSortDisabled = viewModel.subtabs.count < 2 || viewModel.isSortingSubtabs || isBusy
-        return Button {
-            showingBulkActionMenu = true
-        } label: {
-            HStack(spacing: 4) {
-                if isBusy || viewModel.isSortingSubtabs {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "square.stack.3d.down.right")
-                }
-                Text(viewModel.localized(.一括操作))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9))
+        let enabled = !(isBusy || viewModel.isSortingSubtabs)
+        let label = HStack(spacing: 4) {
+            if isBusy || viewModel.isSortingSubtabs {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "square.stack.3d.down.right")
             }
-            .font(.body)
-            .foregroundStyle((isBusy || viewModel.isSortingSubtabs) ? Color.primary.opacity(0.35) : Color.primary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
+            Text(viewModel.localized(.一括操作))
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9))
         }
-        .buttonStyle(.borderless)
-        .toolbarPill(borderColor: (isBusy || viewModel.isSortingSubtabs) ? Color.primary.opacity(0.08) : Color.primary.opacity(0.2),
-                     isInteractive: !(isBusy || viewModel.isSortingSubtabs))
+        .font(.body)
+        .foregroundStyle(enabled ? Color.primary : Color.primary.opacity(0.35))
+
+        return Group {
+            if #available(macOS 26, *), viewModel.settings.glassEnabled {
+                Button { showingBulkActionMenu = true } label: { label }
+                    .buttonStyle(.glass)
+                    .disabled(!enabled)
+            } else {
+                Button { showingBulkActionMenu = true } label: {
+                    label
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                }
+                .buttonStyle(.borderless)
+                .toolbarSpecularRim(isEnabled: enabled)
+            }
+        }
         .help(.一括操作)
         .popover(isPresented: $showingBulkActionMenu, arrowEdge: .bottom) {
             // ポップオーバー内は親のロケールが伝わらない場合があるため、明示的に設定する。
@@ -522,26 +602,36 @@ public struct AppView: View {
         }
     }
 
+    @ViewBuilder
     private var commonToolbar: some View {
+        if #available(macOS 26, *), viewModel.settings.glassEnabled {
+            GlassEffectContainer(spacing: 12) {
+                commonToolbarButtons(spacing: 8, nativeGlass: true)
+            }
+        } else {
+            commonToolbarButtons(spacing: 4, nativeGlass: false)
+        }
+    }
+
+    private func commonToolbarButtons(spacing: CGFloat, nativeGlass: Bool) -> some View {
         let hasActive = viewModel.activePane != nil
         let activeMuted = viewModel.activePane?.isMuted ?? false
         let activePinned = viewModel.activePane?.isPinned ?? false
-        return HStack(spacing: 4) {
-            iconButton(systemImage: "chevron.left", help: .戻る, disabled: !hasActive) {
+        return HStack(spacing: spacing) {
+            iconButton(systemImage: "chevron.left", help: .戻る, disabled: !hasActive, nativeGlass: nativeGlass) {
                 viewModel.activePane?.goBack()
             }
-            iconButton(systemImage: "chevron.right", help: .進む, disabled: !hasActive) {
+            iconButton(systemImage: "chevron.right", help: .進む, disabled: !hasActive, nativeGlass: nativeGlass) {
                 viewModel.activePane?.goForward()
             }
-            iconButton(systemImage: "arrow.clockwise", help: .再読込, disabled: !hasActive) {
+            iconButton(systemImage: "arrow.clockwise", help: .再読込, disabled: !hasActive, nativeGlass: nativeGlass) {
                 viewModel.activePane?.reload()
             }
             TextField("https://...", text: $addressText)
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(Color.primary.opacity(0.05)))
-                .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1).allowsHitTesting(false))
+                .padding(.vertical, nativeGlass ? 7 : 4)
+                .modifier(ToolbarAddressGlassModifier(nativeGlass: nativeGlass, isFocused: addressFocused))
                 .frame(minWidth: 160, idealWidth: 320, maxWidth: 320)
                 .focused($addressFocused)
                 .onSubmit {
@@ -550,12 +640,12 @@ public struct AppView: View {
                 }
                 .accessibilityLabel(.アドレスバー)
             iconButton(systemImage: activeMuted ? "speaker.slash" : "speaker.wave.2",
-                       help: activeMuted ? .音声On : .ミュート, disabled: !hasActive) {
+                       help: activeMuted ? .音声On : .ミュート, disabled: !hasActive, nativeGlass: nativeGlass) {
                 viewModel.toggleActiveMuted()
             }
             iconButton(systemImage: "xmark",
                        help: activePinned ? .ピン留め中は閉じられません : .閉じる,
-                       disabled: !hasActive || activePinned) {
+                       disabled: !hasActive || activePinned, nativeGlass: nativeGlass) {
                 viewModel.closeActivePane()
             }
         }
@@ -581,21 +671,30 @@ public struct AppView: View {
         .help(.タブの列数)
     }
 
+    @ViewBuilder
     private func iconButton(systemImage: String, help: LocalizedStringResource, disabled: Bool = false,
-                            action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(disabled ? Color.primary.opacity(0.35) : Color.primary)
-                .frame(width: 28, height: 24)
-                .contentShape(Capsule())
+                            nativeGlass: Bool = false, action: @escaping () -> Void) -> some View {
+        if #available(macOS 26, *), nativeGlass {
+            Button(action: action) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .buttonStyle(.glass)
+            .disabled(disabled)
+            .help(help)
+        } else {
+            Button(action: action) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(disabled ? Color.primary.opacity(0.35) : Color.primary)
+                    .frame(width: 28, height: 24)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .toolbarSpecularRim(isEnabled: !disabled)
+            .disabled(disabled)
+            .help(help)
         }
-        .buttonStyle(.plain)
-        .background(Capsule().fill(Color.primary.opacity(disabled ? 0.01 : 0.04)))
-        .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor).opacity(disabled ? 0.15 : 0.35), lineWidth: 1)
-            .allowsHitTesting(false))
-        .disabled(disabled)
-        .help(help)
     }
 
     // MARK: - 更新ピル
