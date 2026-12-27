@@ -105,8 +105,8 @@ final class SettingsStoreTests: XCTestCase {
 
         let invalid = AppSettings(
             autoOpenScheduledEnabled: true, autoOpenScheduledIntervalMinutes: 99,
-            autoCloseEndedEnabled: true, autoCloseEndedIntervalMinutes: 10,
-            autoRatingEnabled: true, autoRatingIntervalMinutes: 45, autoRatingChoiceIndex: 3)
+            autoCloseEndedEnabled: true, autoCloseEndedIntervalMinutes: 12,
+            autoRatingEnabled: true, autoRatingIntervalMinutes: 65, autoRatingChoiceIndex: 3)
         let sanitized = JsonSettingsStore.sanitize(invalid)
         XCTAssertEqual(sanitized.autoOpenScheduledIntervalMinutes, 15)
         XCTAssertEqual(sanitized.autoCloseEndedIntervalMinutes, 15)
