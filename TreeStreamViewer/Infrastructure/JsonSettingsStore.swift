@@ -33,8 +33,20 @@ nonisolated public final class JsonSettingsStore: SettingsStore {
             hoverPreviewEnabled: settings.hoverPreviewEnabled,
             hoverPreviewAudioEnabled: settings.hoverPreviewAudioEnabled,
             subtabColumns: clampedSubtabColumns(settings.subtabColumns),
+            glassEnabled: settings.glassEnabled,
+            glassStyleIndex: (0...3).contains(settings.glassStyleIndex) ? settings.glassStyleIndex : 1,
+            glassTintOpacity: clampedTintOpacity(settings.glassTintOpacity),
+            glassUseSeparateDarkTint: settings.glassUseSeparateDarkTint,
+            glassLightTintOpacity: clampedTintOpacity(settings.glassLightTintOpacity),
+            glassFollowsThemeColor: settings.glassFollowsThemeColor,
             windowGeometry: sanitizeGeometry(settings.windowGeometry)
         )
+    }
+
+    /// ガラスのティント不透明度を 0.0〜0.6 に収める。
+    private static func clampedTintOpacity(_ value: Double) -> Double {
+        guard value.isFinite else { return 0.30 }
+        return min(max(value, 0.0), 0.6)
     }
 
     /// 有限な数値と最低サイズを満たすウィンドウ寸法だけを採用する。

@@ -26,7 +26,7 @@ private struct ToolbarPillModifier: ViewModifier {
     var isInteractive: Bool = true
     func body(content: Content) -> some View {
         content
-            .liquidGlassBackground(in: Capsule(), interactive: isInteractive)
+            .background(Capsule().fill(Color.primary.opacity(0.04)))
             .overlay(
                 Capsule()
                     .strokeBorder(borderColor, lineWidth: 1)
@@ -41,16 +41,25 @@ private extension View {
     }
 }
 
-/// 選択中のタブに適用する Liquid Glass の背景。macOS 26 未満では Material に落とす。
+/// 選択中のタブに適用する背景。親バーの Liquid Glass 上で二重のガラス化を避けるため、塗りと枠のみにする。
 private struct SelectedTabBackground: View {
     /// 選択背景とチップのクリップで共有する角丸形状。
     static let shape = RoundedRectangle(cornerRadius: 4)
 
     var body: some View {
         Self.shape
-            .fill(Color.clear)
-            .liquidGlassBackground(in: Self.shape, tint: Color.accentColor.opacity(0.18), interactive: true)
+            .fill(Color.accentColor.opacity(0.18))
             .overlay(Self.shape.strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.5))
+    }
+}
+
+/// タブバー・ツールバー全体を1枚の Liquid Glass にする背景。設定値に従う。
+private struct GlassTabBarBackdrop: View {
+    let settings: AppSettings
+    var themeColorHex: String? = nil
+
+    var body: some View {
+        ConfigurableGlassBackground(settings: settings, shape: Rectangle(), themeColorHex: themeColorHex)
     }
 }
 
@@ -68,7 +77,6 @@ public struct AppView: View {
     @State private var pendingAddressSelectAll = false
     @State private var subtabDropTarget: SubtabDropTarget?
     @State private var showingBulkActionMenu = false
-    @Environment(\.colorScheme) private var colorScheme
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
@@ -239,31 +247,16 @@ public struct AppView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
             }
-            Divider()
         }
         .background {
-            // ガラスの屈折が見えるよう、控えめな縦グラデーションを敷く。
-            // ページが theme-color を指定している場合は、その色を薄く重ねてタブバー全体を染める。
-            // 前景色とのコントラストを保つため、明暗に応じて不透明度を調整する。
-            Color(nsColor: .controlBackgroundColor)
-                .overlay {
-                    if let hex = viewModel.activePane?.themeColorHex,
-                       let rgb = themeColorRGB(hex) {
-                        let isDark = (appearanceColorScheme(index: viewModel.settings.appearanceIndex) ?? colorScheme) == .dark
-                        Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
-                            .opacity(themeColorOverlayOpacity(
-                                red: rgb.red, green: rgb.green, blue: rgb.blue, isDarkAppearance: isDark))
-                    }
-                }
-                .overlay(
-                    LinearGradient(
-                        colors: [Color(nsColor: .windowBackgroundColor).opacity(0.35), Color.clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+            // サブタブ行の下のペイン外周マージン(10pt)まで同じ1枚のガラスを伸ばし、
+            // 透明ではなく屈折を伴う Liquid Glass として見せる。
+            GlassTabBarBackdrop(
+                settings: viewModel.settings,
+                themeColorHex: viewModel.settings.glassFollowsThemeColor ? viewModel.activePane?.themeColorHex : nil
+            )
+            .padding(.bottom, -10)
         }
-        .animation(.easeInOut(duration: 0.2), value: viewModel.activePane?.themeColorHex)
         // 開発ビルドと配布版を見分けられるようにする（レイアウトには影響させない）。
         .overlay(alignment: .bottomTrailing) {
             devBadge
@@ -546,8 +539,8 @@ public struct AppView: View {
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
-                .liquidGlassBackground(in: Capsule(), interactive: true)
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5).allowsHitTesting(false))
+                .background(Capsule().fill(Color.primary.opacity(0.05)))
+                .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1).allowsHitTesting(false))
                 .frame(minWidth: 160, idealWidth: 320, maxWidth: 320)
                 .focused($addressFocused)
                 .onSubmit {
@@ -597,8 +590,8 @@ public struct AppView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .liquidGlassBackground(in: Capsule(), interactive: !disabled)
-        .overlay(Capsule().strokeBorder(disabled ? Color.primary.opacity(0.06) : Color.primary.opacity(0.16), lineWidth: 0.5)
+        .background(Capsule().fill(Color.primary.opacity(disabled ? 0.01 : 0.04)))
+        .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor).opacity(disabled ? 0.15 : 0.35), lineWidth: 1)
             .allowsHitTesting(false))
         .disabled(disabled)
         .help(help)
@@ -840,7 +833,7 @@ public struct AppView: View {
     private var mainArea: some View {
         if viewModel.panes.isEmpty {
             ZStack {
-                Color(nsColor: .underPageBackgroundColor)
+                Color.clear
                 addTabButton
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -848,7 +841,7 @@ public struct AppView: View {
             GeometryReader { geometry in
                 let placements = panePlacements(in: geometry.size)
                 ZStack(alignment: .topLeading) {
-                    Color(nsColor: .underPageBackgroundColor)
+                    Color.clear
                     // 全ペインを同じ階層に置き、WebView のモディファイアは状態によって変えない。
                     // 表示状態・位置・ヒット判定は WebView 側で NSView に対して適用する。
                     // 状態でモディファイアを変えると NSView が付け外しされ、ページが再描画される。

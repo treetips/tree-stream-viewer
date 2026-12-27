@@ -152,6 +152,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !window.styleMask.contains(.fullSizeContentView) {
             window.styleMask.insert(.fullSizeContentView)
         }
+        // タブバー／ツールバーの Liquid Glass が背後の壁紙・他ウィンドウを屈折できるようにする。
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        if let contentView = window.contentView {
+            contentView.wantsLayer = true
+            contentView.layer?.backgroundColor = NSColor.clear.cgColor
+        }
     }
 
     /// 外観モードをウィンドウ全体（WebViewを含む）へ即時反映する。

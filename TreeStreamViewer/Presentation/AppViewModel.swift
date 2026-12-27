@@ -199,6 +199,52 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
+    // MARK: - Liquid Glass 設定
+
+    public var glassEnabled: Bool {
+        get { settings.glassEnabled }
+        set { settings.glassEnabled = newValue; saveSettings() }
+    }
+
+    public var glassStyleIndex: Int {
+        get { settings.glassStyleIndex }
+        set {
+            settings.glassStyleIndex = (0...3).contains(newValue) ? newValue : 1
+            saveSettings()
+        }
+    }
+
+    public var glassTintOpacity: Double {
+        get { settings.glassTintOpacity }
+        set { settings.glassTintOpacity = min(max(newValue, 0.0), 0.6); saveSettings() }
+    }
+
+    public var glassUseSeparateDarkTint: Bool {
+        get { settings.glassUseSeparateDarkTint }
+        set { settings.glassUseSeparateDarkTint = newValue; saveSettings() }
+    }
+
+    public var glassLightTintOpacity: Double {
+        get { settings.glassLightTintOpacity }
+        set { settings.glassLightTintOpacity = min(max(newValue, 0.0), 0.6); saveSettings() }
+    }
+
+    public var glassFollowsThemeColor: Bool {
+        get { settings.glassFollowsThemeColor }
+        set { settings.glassFollowsThemeColor = newValue; saveSettings() }
+    }
+
+    /// Liquid Glass 関連の設定だけを既定値へ戻す。
+    public func resetLiquidGlassSettings() {
+        settings.glassEnabled = true
+        settings.glassStyleIndex = 1
+        settings.glassTintOpacity = 0.30
+        settings.glassUseSeparateDarkTint = false
+        settings.glassLightTintOpacity = 0.15
+        settings.glassFollowsThemeColor = false
+        saveSettings()
+    }
+
     /// ウィンドウのディスプレイ・座標・サイズを設定ファイルへ保存する。
     public func saveWindowGeometry(_ geometry: WindowGeometry) {
         guard settings.windowGeometry != geometry else { return }
