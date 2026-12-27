@@ -217,7 +217,7 @@ public struct AppView: View {
                 commonToolbar
                 WindowDragRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: 24)
-                automationStatusStrip
+                AutomationStatusStripView(viewModel: viewModel)
                 updatePill
                 iconButton(systemImage: "gearshape", help: .設定) { viewModel.openSettings(tab: 0) }
                 iconButton(systemImage: "info.circle", help: "About") { viewModel.openSettings(tab: 2) }
@@ -520,55 +520,6 @@ public struct AppView: View {
             showingBulkActionMenu = false
             Task { await viewModel.sortSubtabsByScheduledStart(ascending: ascending) }
         }
-    }
-
-    /// 自動監視3項目の次回時刻を2段で小さく並べる常時表示。実行中の項目だけラベルを変えて流光で囲む。
-    private var automationStatusStrip: some View {
-        HStack(spacing: 4) {
-            automationStatusCell(
-                title: viewModel.localized(.配信予定枠を自動で開く),
-                nextDate: viewModel.nextAutoOpenAt,
-                isRunning: viewModel.isAutoOpenRunning)
-            automationStatusCell(
-                title: viewModel.localized(.配信終了枠を自動で閉じる),
-                nextDate: viewModel.nextAutoCloseAt,
-                isRunning: viewModel.isAutoCloseRunning)
-            automationStatusCell(
-                title: viewModel.localized(.自動評価),
-                nextDate: viewModel.nextAutoRatingAt,
-                isRunning: viewModel.isAutoRatingRunning)
-        }
-    }
-
-    private func automationStatusCell(title: String, nextDate: Date?, isRunning: Bool) -> some View {
-        let cellShape = RoundedRectangle(cornerRadius: 5, style: .continuous)
-        return VStack(spacing: 1) {
-            Text(title)
-                .font(.system(size: 10))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            if isRunning {
-                Text(viewModel.localized(.実行中))
-                    .font(.system(size: 10, weight: .semibold))
-            } else if let nextDate {
-                Text(nextDate, style: .time)
-                    .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(verbatim: "—")
-                    .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 4)
-        .frame(width: 104, height: 30)
-        .background(cellShape.fill(Color.primary.opacity(isRunning ? 0.08 : 0.04)))
-        .overlay {
-            if isRunning {
-                FlowingLightBorder(shape: cellShape, lineWidth: 2, period: 4)
-            }
-        }
-        .help(title)
     }
 
     private var commonToolbar: some View {
@@ -971,6 +922,71 @@ public struct AppView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+/// 自動監視3項目の次回時刻を2段で小さく並べる常時表示。実行中の項目だけ2行目を「実行中」にして流光で囲む。
+struct AutomationStatusStripView: View {
+    @ObservedObject var viewModel: AppViewModel
+
+    private struct StatusItem: Identifiable {
+        let id: Int
+        let title: String
+        let nextDate: Date?
+        let isRunning: Bool
+    }
+
+    private var items: [StatusItem] {
+        [
+            StatusItem(id: 0, title: viewModel.localized(.配信予定枠を自動で開く),
+                       nextDate: viewModel.nextAutoOpenAt, isRunning: viewModel.isAutoOpenRunning),
+            StatusItem(id: 1, title: viewModel.localized(.配信終了枠を自動で閉じる),
+                       nextDate: viewModel.nextAutoCloseAt, isRunning: viewModel.isAutoCloseRunning),
+            StatusItem(id: 2, title: viewModel.localized(.自動評価),
+                       nextDate: viewModel.nextAutoRatingAt, isRunning: viewModel.isAutoRatingRunning)
+        ]
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(items) { item in
+                cell(item)
+            }
+        }
+    }
+
+    private func cell(_ item: StatusItem) -> some View {
+        let cellShape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return VStack(spacing: 1) {
+            Text(item.title)
+                .font(.system(size: 10))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if item.isRunning {
+                Text(viewModel.localized(.実行中))
+                    .font(.system(size: 10, weight: .semibold))
+            } else if let nextDate = item.nextDate {
+                Text(nextDate, style: .time)
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(verbatim: "—")
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(width: 104, height: 30)
+        .background(cellShape.fill(Color.primary.opacity(item.isRunning ? 0.08 : 0.04)))
+        .overlay {
+            // ForEach の固有IDとセル内の .id の二重の識別により、兄弟セルと状態を共有せず個別に描画する。
+            // 実行中のみ挿入することで、非実行時の無限アニメーションによる描画負荷も抑える。
+            if item.isRunning {
+                FlowingLightBorder(shape: cellShape, lineWidth: 2, period: 4)
+                    .id(item.id)
+            }
+        }
+        .help(item.title)
     }
 }
 
