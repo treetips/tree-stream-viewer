@@ -226,6 +226,19 @@ nonisolated public func normalizedAutoMonitorInterval(_ minutes: Int) -> Int {
     autoMonitorIntervalOptions.contains(minutes) ? minutes : defaultAutoMonitorIntervalMinutes
 }
 
+/// 基準時刻より後の、壁時計に揃えた次の監視時刻を返す。
+/// 15分なら毎時 0・15・30・45分、30分なら 0・30分、60分なら毎時 0分の境界を巡回する。
+nonisolated public func nextAlignedMonitoringDate(intervalMinutes: Int, after now: Date = Date(), calendar: Calendar = .current) -> Date {
+    let interval = max(1, normalizedAutoMonitorInterval(intervalMinutes))
+    let hourStart = calendar.dateInterval(of: .hour, for: now)?.start ?? now
+    let minuteInHour = calendar.component(.minute, from: now)
+    let nextSlotMinute = (minuteInHour / interval + 1) * interval
+    if nextSlotMinute < 60 {
+        return hourStart.addingTimeInterval(TimeInterval(nextSlotMinute * 60))
+    }
+    return hourStart.addingTimeInterval(3600)
+}
+
 /// 自動で開く配信予定の対象を選ぶ。配信中ではない予定のうち、現在から指定分数以内に始まるものを対象にする。
 /// 同じ動画IDは先に現れたものを採用する。
 nonisolated public func scheduledYouTubeStreamsToAutoOpen(_ candidates: [YouTubeStreamCandidate],

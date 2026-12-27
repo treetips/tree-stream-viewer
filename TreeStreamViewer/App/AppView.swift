@@ -217,6 +217,7 @@ public struct AppView: View {
                 commonToolbar
                 WindowDragRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: 24)
+                automationStatusStrip
                 updatePill
                 iconButton(systemImage: "gearshape", help: .設定) { viewModel.openSettings(tab: 0) }
                 iconButton(systemImage: "info.circle", help: "About") { viewModel.openSettings(tab: 2) }
@@ -519,6 +520,55 @@ public struct AppView: View {
             showingBulkActionMenu = false
             Task { await viewModel.sortSubtabsByScheduledStart(ascending: ascending) }
         }
+    }
+
+    /// 自動監視3項目の次回時刻を2段で小さく並べる常時表示。実行中の項目だけラベルを変えて流光で囲む。
+    private var automationStatusStrip: some View {
+        HStack(spacing: 4) {
+            automationStatusCell(
+                title: viewModel.localized(.配信予定枠を自動で開く),
+                nextDate: viewModel.nextAutoOpenAt,
+                isRunning: viewModel.isAutoOpenRunning)
+            automationStatusCell(
+                title: viewModel.localized(.配信終了枠を自動で閉じる),
+                nextDate: viewModel.nextAutoCloseAt,
+                isRunning: viewModel.isAutoCloseRunning)
+            automationStatusCell(
+                title: viewModel.localized(.自動評価),
+                nextDate: viewModel.nextAutoRatingAt,
+                isRunning: viewModel.isAutoRatingRunning)
+        }
+    }
+
+    private func automationStatusCell(title: String, nextDate: Date?, isRunning: Bool) -> some View {
+        let cellShape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return VStack(spacing: 1) {
+            Text(title)
+                .font(.system(size: 10))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if isRunning {
+                Text(viewModel.localized(.実行中))
+                    .font(.system(size: 10, weight: .semibold))
+            } else if let nextDate {
+                Text(nextDate, style: .time)
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(verbatim: "—")
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(width: 104, height: 30)
+        .background(cellShape.fill(Color.primary.opacity(isRunning ? 0.08 : 0.04)))
+        .overlay {
+            if isRunning {
+                FlowingLightBorder(shape: cellShape, lineWidth: 2, period: 4)
+            }
+        }
+        .help(title)
     }
 
     private var commonToolbar: some View {
@@ -833,7 +883,12 @@ public struct AppView: View {
     private var mainArea: some View {
         if viewModel.panes.isEmpty {
             ZStack {
-                Color.clear
+                ConfigurableGlassBackground(
+                    settings: viewModel.settings,
+                    shape: Rectangle(),
+                    themeColorHex: viewModel.settings.glassFollowsThemeColor
+                        ? viewModel.activePane?.themeColorHex : nil
+                )
                 addTabButton
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -841,7 +896,14 @@ public struct AppView: View {
             GeometryReader { geometry in
                 let placements = panePlacements(in: geometry.size)
                 ZStack(alignment: .topLeading) {
-                    Color.clear
+                    // タイル間の10ptの隙間や外周マージンが透明な素通しになるのを防ぎ、
+                    // タブバーと同じ設定の Liquid Glass で背面を屈折させる。
+                    ConfigurableGlassBackground(
+                        settings: viewModel.settings,
+                        shape: Rectangle(),
+                        themeColorHex: viewModel.settings.glassFollowsThemeColor
+                            ? viewModel.activePane?.themeColorHex : nil
+                    )
                     // 全ペインを同じ階層に置き、WebView のモディファイアは状態によって変えない。
                     // 表示状態・位置・ヒット判定は WebView 側で NSView に対して適用する。
                     // 状態でモディファイアを変えると NSView が付け外しされ、ページが再描画される。

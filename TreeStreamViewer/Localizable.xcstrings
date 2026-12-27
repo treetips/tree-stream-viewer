@@ -1837,6 +1837,17 @@
           }
         }
       }
+    },
+    "実行中": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
