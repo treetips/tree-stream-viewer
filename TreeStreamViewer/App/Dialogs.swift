@@ -894,7 +894,7 @@ public struct AboutContent: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(.green)
-            .disabled(busy)
+            .disabled(busy || controller.isRelaunching)
             .frame(maxWidth: .infinity)
         case .failed:
             Button(.再実行) {

@@ -1365,6 +1365,17 @@
         }
       }
     },
+    "再起動しています": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relaunching…"
+          }
+        }
+      }
+    },
     "今すぐ再起動": {
       "extractionState": "manual",
       "localizations": {

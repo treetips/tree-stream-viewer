@@ -98,6 +98,8 @@ public final class UpdateController: ObservableObject {
     @Published public var alert: UpdateAlert?
     @Published public private(set) var notificationDismissed = false
     @Published public private(set) var noUpdateVisible = false
+    /// 再起動スクリプトの起動に成功し、旧プロセスの終了を待っている状態。
+    @Published public private(set) var isRelaunching = false
 
     private var available: UpdateInfo?
     private var hideTask: Task<Void, Never>?
@@ -266,9 +268,10 @@ public final class UpdateController: ObservableObject {
 
     /// 配置済みの新しいアプリの起動を予約し（旧プロセス終了後に起動する）、現在のプロセスを終了する。
     public func relaunch(onQuit: (() -> Void)? = nil) {
-        guard case let .installed(app, rollback) = state else { return }
+        guard !isRelaunching, case let .installed(app, rollback) = state else { return }
         do {
             try appUpdater.launchApp(app)
+            isRelaunching = true
             if let onQuit {
                 onQuit()
             } else {
