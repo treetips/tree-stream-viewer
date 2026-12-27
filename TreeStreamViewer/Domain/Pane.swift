@@ -248,7 +248,7 @@ nonisolated public func nextAlignedMonitoringDate(intervalMinutes: Int, after no
     return candidate
 }
 
-/// 自動で開く配信予定の対象を選ぶ。配信中ではない予定のうち、現在から指定分数以内に始まるものを対象にする。
+/// 自動で開く配信枠の対象を選ぶ。既に配信が始まっている枠と、現在から指定分数以内に始まる配信予定を対象にする。
 /// 同じ動画IDは先に現れたものを採用する。
 nonisolated public func scheduledYouTubeStreamsToAutoOpen(_ candidates: [YouTubeStreamCandidate],
                                                            withinMinutes minutes: Int = 5,
@@ -256,8 +256,9 @@ nonisolated public func scheduledYouTubeStreamsToAutoOpen(_ candidates: [YouTube
     let limit = now.addingTimeInterval(Double(max(minutes, 0)) * 60)
     var seen = Set<String>()
     return candidates.filter { candidate in
-        guard !candidate.isLive, !candidate.videoID.isEmpty, seen.insert(candidate.videoID).inserted,
-              let start = candidate.startsAt else { return false }
+        guard !candidate.videoID.isEmpty, seen.insert(candidate.videoID).inserted else { return false }
+        if candidate.isLive { return true }
+        guard let start = candidate.startsAt else { return false }
         return start >= now && start <= limit
     }
 }

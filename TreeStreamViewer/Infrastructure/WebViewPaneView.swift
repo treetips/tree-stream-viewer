@@ -587,13 +587,32 @@ nonisolated public enum WebViewScripts {
     return __tsvPayload;
     """
 
-    /// メイン動画が終了したかどうかを返す。一時停止や配信予定の待機画面は終了とみなさない。
+    /// 現在表示している動画・ライブ配信が終了しているかどうかを返す。
+    /// オートプレイで別の動画へ遷移済みのタブは現在の動画が再生中のため true にならない。
     public static let videoEndedScript = """
     (() => {
       try {
         const player = document.querySelector('#movie_player');
         const v = (player && player.querySelector('video')) || document.querySelector('video');
         if (v && v.ended) return true;
+        // ライブ配信終了後は video.ended が true にならず、オフライン表示や一時停止で止まることがある。
+        const u = new URL(location.href);
+        const locationVideoId = u.pathname === '/watch' ? u.searchParams.get('v') : (u.pathname.split('/').filter(Boolean)[1] || null);
+        let pr = player && player.getPlayerResponse ? player.getPlayerResponse() : null;
+        if (!pr || !pr.videoDetails || (locationVideoId && pr.videoDetails.videoId !== locationVideoId)) {
+          const initial = window.ytInitialPlayerResponse || null;
+          if (initial && initial.videoDetails && (!locationVideoId || initial.videoDetails.videoId === locationVideoId)) pr = initial;
+          else pr = null;
+        }
+        if (pr && pr.microformat && pr.microformat.playerMicroformatRenderer) {
+          const lbd = pr.microformat.playerMicroformatRenderer.liveBroadcastDetails || null;
+          const isUpcoming = pr.videoDetails.isUpcoming === true;
+          const isPastLive = lbd && lbd.isLiveNow === false && !isUpcoming;
+          const play = pr.playabilityStatus || {};
+          const ls = play.liveStreamability && play.liveStreamability.liveStreamabilityRenderer;
+          const hasOfflineSlate = !!(ls && ls.offlineSlate) || !!document.querySelector('ytd-offline-slate-renderer, yt-offline-slate-renderer');
+          if (isPastLive && (hasOfflineSlate || !v)) return true;
+        }
         return false;
       } catch (e) { return false; }
     })()

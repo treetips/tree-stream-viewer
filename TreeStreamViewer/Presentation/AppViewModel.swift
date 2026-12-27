@@ -587,12 +587,23 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    /// 配信・動画が終了したサブタブを閉じる。ピン留めタブは対象にしない。
+    /// 監視時点で既に終了している配信・動画のサブタブを閉じる。ピン留めタブや、オートプレイで次の動画へ進んだタブは対象にしない。
     public func autoCloseEndedStreamsNow() async {
         guard settings.autoCloseEndedEnabled else { return }
+        let startedAt = Date()
         isAutoCloseRunning = true
         nextAutoCloseAt = nil
-        defer { isAutoCloseRunning = false }
+        await closeEndedSubtabsPass()
+        // 対象が0件で一瞬で終わる場合も、実行中の流光表示を視認できるよう最低限の表示時間を設ける。
+        let minimumIndicatorDuration: TimeInterval = 1.0
+        let remaining = minimumIndicatorDuration - Date().timeIntervalSince(startedAt)
+        if remaining > 0, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(remaining))
+        }
+        isAutoCloseRunning = false
+    }
+
+    private func closeEndedSubtabsPass() async {
         for id in subtabs {
             guard !Task.isCancelled, settings.autoCloseEndedEnabled else { return }
             guard let pane = pane(id: id), !pane.isPinned, await pane.isVideoEnded() else { continue }

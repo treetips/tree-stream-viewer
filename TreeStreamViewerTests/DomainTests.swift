@@ -191,7 +191,7 @@ final class DomainTests: XCTestCase {
             YouTubeStreamCandidate(videoID: "unknown", title: "Unknown", isLive: false),
             YouTubeStreamCandidate(videoID: "soon", title: "Duplicate", isLive: false, startEpoch: now.timeIntervalSince1970 + 200),
         ]
-        XCTAssertEqual(scheduledYouTubeStreamsToAutoOpen(candidates, now: now).map(\.videoID), ["soon", "edge"])
+        XCTAssertEqual(scheduledYouTubeStreamsToAutoOpen(candidates, now: now).map(\.videoID), ["live", "soon", "edge"])
     }
 
     func testNormalizedAutoMonitorInterval() {
