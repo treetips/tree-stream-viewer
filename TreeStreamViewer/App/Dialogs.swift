@@ -748,11 +748,9 @@ public struct SettingsDialog: View {
                         .frame(width: 44, alignment: .trailing)
                 }
                 HStack {
-                    Text(.分(options[0]))
+                    Text(.分(options.first ?? 5))
                     Spacer()
-                    Text(.分(options[min(1, options.count - 1)]))
-                    Spacer()
-                    Text(.分(options[max(options.count - 1, 0)]))
+                    Text(.分(options.last ?? 60))
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)

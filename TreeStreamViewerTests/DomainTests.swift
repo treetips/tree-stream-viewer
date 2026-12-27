@@ -167,6 +167,17 @@ final class DomainTests: XCTestCase {
                        date(23, 0))
         XCTAssertEqual(nextAlignedMonitoringDate(intervalMinutes: 60, after: date(22, 2), calendar: calendar),
                        date(23, 0))
+        XCTAssertEqual(nextAlignedMonitoringDate(intervalMinutes: 5, after: date(22, 2), calendar: calendar),
+                       date(22, 5))
+        // 1時間で割り切れない間隔も、時の頭で短い間隔を挟まず次の区切りへ進める（22:30の次は23:15）。
+        XCTAssertEqual(nextAlignedMonitoringDate(intervalMinutes: 45, after: date(22, 50), calendar: calendar),
+                       date(23, 15))
+        // 夏時間の終了日に時刻が重複するタイムゾーンでも、次回時刻は必ず現在より後を返す。
+        var eastern = Calendar(identifier: .gregorian)
+        eastern.timeZone = TimeZone(identifier: "America/New_York")!
+        let fallbackDay = eastern.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 1, minute: 5))!
+        let nextOnFallback = nextAlignedMonitoringDate(intervalMinutes: 15, after: fallbackDay, calendar: eastern)
+        XCTAssertGreaterThan(nextOnFallback, fallbackDay)
     }
 
     func testScheduledYouTubeStreamsToAutoOpen() {
@@ -185,9 +196,12 @@ final class DomainTests: XCTestCase {
 
     func testNormalizedAutoMonitorInterval() {
         XCTAssertEqual(normalizedAutoMonitorInterval(15), 15)
-        XCTAssertEqual(normalizedAutoMonitorInterval(30), 30)
+        XCTAssertEqual(normalizedAutoMonitorInterval(5), 5)
+        XCTAssertEqual(normalizedAutoMonitorInterval(10), 10)
+        XCTAssertEqual(normalizedAutoMonitorInterval(45), 45)
         XCTAssertEqual(normalizedAutoMonitorInterval(60), 60)
-        XCTAssertEqual(normalizedAutoMonitorInterval(45), 15)
+        XCTAssertEqual(normalizedAutoMonitorInterval(12), 15)
+        XCTAssertEqual(normalizedAutoMonitorInterval(65), 15)
         XCTAssertEqual(normalizedAutoMonitorInterval(0), 15)
     }
 

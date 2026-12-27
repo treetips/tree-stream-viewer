@@ -217,8 +217,8 @@ nonisolated public func sortedYouTubeStreamsByStartDescending(_ streams: [YouTub
     return (sortedKnown + unknown).map(\.element)
 }
 
-/// 自動監視の監視間隔として選べる分数（初期値は15分）。
-nonisolated public let autoMonitorIntervalOptions = [15, 30, 60]
+/// 自動監視の監視間隔として選べる分数（5〜60分の5分刻み。初期値は15分）。
+nonisolated public let autoMonitorIntervalOptions = Array(stride(from: 5, through: 60, by: 5))
 nonisolated public let defaultAutoMonitorIntervalMinutes = 15
 
 /// 監視間隔を選択肢（15・30・60分）のいずれかへ正規化する。範囲外は15分へ戻す。
@@ -227,16 +227,25 @@ nonisolated public func normalizedAutoMonitorInterval(_ minutes: Int) -> Int {
 }
 
 /// 基準時刻より後の、壁時計に揃えた次の監視時刻を返す。
-/// 15分なら毎時 0・15・30・45分、30分なら 0・30分、60分なら毎時 0分の境界を巡回する。
+/// 0時起点で間隔を区切るため、15分なら毎時 0・15・30・45分、5分なら5分ごとの時刻になる。
 nonisolated public func nextAlignedMonitoringDate(intervalMinutes: Int, after now: Date = Date(), calendar: Calendar = .current) -> Date {
     let interval = max(1, normalizedAutoMonitorInterval(intervalMinutes))
-    let hourStart = calendar.dateInterval(of: .hour, for: now)?.start ?? now
-    let minuteInHour = calendar.component(.minute, from: now)
-    let nextSlotMinute = (minuteInHour / interval + 1) * interval
-    if nextSlotMinute < 60 {
-        return hourStart.addingTimeInterval(TimeInterval(nextSlotMinute * 60))
+    let dayStart = calendar.startOfDay(for: now)
+    let minuteOfDay = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
+    let nextSlotMinute = (minuteOfDay / interval + 1) * interval
+    var candidate = calendar.date(byAdding: .minute, value: nextSlotMinute, to: dayStart)
+        ?? dayStart.addingTimeInterval(TimeInterval(nextSlotMinute * 60))
+    // 夏時間の切り替えで時刻が重複・欠落して候補が現在より前になった場合も、必ず現在より後へ進める。
+    var safety = 0
+    while candidate <= now, safety < 64 {
+        let next = calendar.date(byAdding: .minute, value: interval, to: candidate)
+            ?? candidate.addingTimeInterval(TimeInterval(interval * 60))
+        guard next > candidate else { break }
+        candidate = next
+        safety += 1
     }
-    return hourStart.addingTimeInterval(3600)
+    if candidate <= now { return now.addingTimeInterval(TimeInterval(interval * 60)) }
+    return candidate
 }
 
 /// 自動で開く配信予定の対象を選ぶ。配信中ではない予定のうち、現在から指定分数以内に始まるものを対象にする。
