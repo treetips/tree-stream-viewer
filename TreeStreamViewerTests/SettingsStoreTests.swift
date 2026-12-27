@@ -89,6 +89,46 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertNil(JsonSettingsStore.sanitize(AppSettings(windowGeometry: nonFinite)).windowGeometry)
     }
 
+    func testAutomationSettingsDefaultsLegacySanitizeAndRoundtrip() {
+        let defaults = AppSettings()
+        XCTAssertFalse(defaults.autoOpenScheduledEnabled)
+        XCTAssertFalse(defaults.autoCloseEndedEnabled)
+        XCTAssertFalse(defaults.autoRatingEnabled)
+        XCTAssertEqual(defaults.autoOpenScheduledIntervalMinutes, 15)
+        XCTAssertEqual(defaults.autoCloseEndedIntervalMinutes, 15)
+        XCTAssertEqual(defaults.autoRatingIntervalMinutes, 15)
+        XCTAssertEqual(defaults.autoRatingChoiceIndex, 0)
+
+        let legacy = try? JSONDecoder().decode(AppSettings.self, from: Data("{\"pinned_urls\":[]}".utf8))
+        XCTAssertEqual(legacy?.autoOpenScheduledIntervalMinutes, 15)
+        XCTAssertEqual(legacy?.autoRatingChoiceIndex, 0)
+
+        let invalid = AppSettings(
+            autoOpenScheduledEnabled: true, autoOpenScheduledIntervalMinutes: 99,
+            autoCloseEndedEnabled: true, autoCloseEndedIntervalMinutes: 10,
+            autoRatingEnabled: true, autoRatingIntervalMinutes: 45, autoRatingChoiceIndex: 3)
+        let sanitized = JsonSettingsStore.sanitize(invalid)
+        XCTAssertEqual(sanitized.autoOpenScheduledIntervalMinutes, 15)
+        XCTAssertEqual(sanitized.autoCloseEndedIntervalMinutes, 15)
+        XCTAssertEqual(sanitized.autoRatingIntervalMinutes, 15)
+        XCTAssertEqual(sanitized.autoRatingChoiceIndex, 0)
+
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.path) }
+        store.save(AppSettings(autoOpenScheduledEnabled: true, autoOpenScheduledIntervalMinutes: 30,
+                               autoCloseEndedEnabled: true, autoCloseEndedIntervalMinutes: 60,
+                               autoRatingEnabled: true, autoRatingIntervalMinutes: 30,
+                               autoRatingChoiceIndex: 1))
+        let loaded = store.load()
+        XCTAssertTrue(loaded.autoOpenScheduledEnabled)
+        XCTAssertEqual(loaded.autoOpenScheduledIntervalMinutes, 30)
+        XCTAssertTrue(loaded.autoCloseEndedEnabled)
+        XCTAssertEqual(loaded.autoCloseEndedIntervalMinutes, 60)
+        XCTAssertTrue(loaded.autoRatingEnabled)
+        XCTAssertEqual(loaded.autoRatingIntervalMinutes, 30)
+        XCTAssertEqual(loaded.autoRatingChoiceIndex, 1)
+    }
+
     @MainActor
     func testResolvedWindowFrameClampsToVisibleArea() {
         let geometry = WindowGeometry(displayID: 999_999, x: -100_000, y: -100_000, width: 9_999, height: 9_999)

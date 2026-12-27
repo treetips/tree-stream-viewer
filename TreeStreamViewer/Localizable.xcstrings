@@ -1738,6 +1738,105 @@
           }
         }
       }
+    },
+    "配信予定枠を自動で開く": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically Open Scheduled Streams"
+          }
+        }
+      }
+    },
+    "配信終了枠を自動で閉じる": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically Close Ended Streams"
+          }
+        }
+      }
+    },
+    "自動評価": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic Rating"
+          }
+        }
+      }
+    },
+    "監視間隔": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitoring Interval"
+          }
+        }
+      }
+    },
+    "%lld分": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        }
+      }
+    },
+    "設定しない": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disabled"
+          }
+        }
+      }
+    },
+    "監視時点から「5分後」までの配信予定枠を自動で開きます。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically opens scheduled stream slots starting within \"5 minutes\" of the check."
+          }
+        }
+      }
+    },
+    "終了した配信・動画を自動で閉じます。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically closes ended streams and videos."
+          }
+        }
+      }
+    },
+    "開いている全てのタブで自動的に評価をクリックします。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically clicks the rating button in all open tabs."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
