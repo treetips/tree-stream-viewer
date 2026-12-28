@@ -607,11 +607,10 @@ nonisolated public enum WebViewScripts {
         if (pr && pr.microformat && pr.microformat.playerMicroformatRenderer) {
           const lbd = pr.microformat.playerMicroformatRenderer.liveBroadcastDetails || null;
           const isUpcoming = pr.videoDetails.isUpcoming === true;
+          // ライブ配信は終了後にアーカイブへ切り替わったり、オフライン表示のまま止まったりする。
+          // どちらの場合も video.ended にならないため、終了済みのライブ配信そのものを判定する。
           const isPastLive = lbd && lbd.isLiveNow === false && !isUpcoming;
-          const play = pr.playabilityStatus || {};
-          const ls = play.liveStreamability && play.liveStreamability.liveStreamabilityRenderer;
-          const hasOfflineSlate = !!(ls && ls.offlineSlate) || !!document.querySelector('ytd-offline-slate-renderer, yt-offline-slate-renderer');
-          if (isPastLive && (hasOfflineSlate || !v)) return true;
+          if (isPastLive) return true;
         }
         return false;
       } catch (e) { return false; }
