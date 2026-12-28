@@ -89,14 +89,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
     public var glassFollowsThemeColor: Bool
     /// 前回終了時のウィンドウ位置・サイズとディスプレイ。
     public var windowGeometry: WindowGeometry?
-    /// 配信予定枠を自動で開くか。
-    public var autoOpenScheduledEnabled: Bool
-    /// 配信予定枠の監視間隔（分）。
-    public var autoOpenScheduledIntervalMinutes: Int
-    /// 配信終了枠を自動で閉じるか。
-    public var autoCloseEndedEnabled: Bool
-    /// 配信終了枠の監視間隔（分）。
-    public var autoCloseEndedIntervalMinutes: Int
     /// 自動で👍または👎を押すか。
     public var autoRatingEnabled: Bool
     /// 自動評価の監視間隔（分）。
@@ -115,10 +107,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
                 glassLightTintOpacity: Double = 0.15,
                 glassFollowsThemeColor: Bool = false,
                 windowGeometry: WindowGeometry? = nil,
-                autoOpenScheduledEnabled: Bool = false,
-                autoOpenScheduledIntervalMinutes: Int = defaultAutoMonitorIntervalMinutes,
-                autoCloseEndedEnabled: Bool = false,
-                autoCloseEndedIntervalMinutes: Int = defaultAutoMonitorIntervalMinutes,
                 autoRatingEnabled: Bool = false,
                 autoRatingIntervalMinutes: Int = defaultAutoMonitorIntervalMinutes,
                 autoRatingChoiceIndex: Int = 0) {
@@ -137,10 +125,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
         self.glassLightTintOpacity = glassLightTintOpacity
         self.glassFollowsThemeColor = glassFollowsThemeColor
         self.windowGeometry = windowGeometry
-        self.autoOpenScheduledEnabled = autoOpenScheduledEnabled
-        self.autoOpenScheduledIntervalMinutes = normalizedAutoMonitorInterval(autoOpenScheduledIntervalMinutes)
-        self.autoCloseEndedEnabled = autoCloseEndedEnabled
-        self.autoCloseEndedIntervalMinutes = normalizedAutoMonitorInterval(autoCloseEndedIntervalMinutes)
         self.autoRatingEnabled = autoRatingEnabled
         self.autoRatingIntervalMinutes = normalizedAutoMonitorInterval(autoRatingIntervalMinutes)
         self.autoRatingChoiceIndex = (0...1).contains(autoRatingChoiceIndex) ? autoRatingChoiceIndex : 0
@@ -165,10 +149,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
         case glassLightTintOpacity = "glass_light_tint_opacity"
         case glassFollowsThemeColor = "glass_follows_theme_color"
         case windowGeometry = "window_geometry"
-        case autoOpenScheduledEnabled = "auto_open_scheduled_enabled"
-        case autoOpenScheduledIntervalMinutes = "auto_open_scheduled_interval_minutes"
-        case autoCloseEndedEnabled = "auto_close_ended_enabled"
-        case autoCloseEndedIntervalMinutes = "auto_close_ended_interval_minutes"
         case autoRatingEnabled = "auto_rating_enabled"
         case autoRatingIntervalMinutes = "auto_rating_interval_minutes"
         case autoRatingChoiceIndex = "auto_rating_choice_index"
@@ -191,10 +171,6 @@ nonisolated public struct AppSettings: Codable, Equatable {
         glassLightTintOpacity = try c.decodeIfPresent(Double.self, forKey: .glassLightTintOpacity) ?? 0.15
         glassFollowsThemeColor = try c.decodeIfPresent(Bool.self, forKey: .glassFollowsThemeColor) ?? false
         windowGeometry = try c.decodeIfPresent(WindowGeometry.self, forKey: .windowGeometry)
-        autoOpenScheduledEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoOpenScheduledEnabled) ?? false
-        autoOpenScheduledIntervalMinutes = normalizedAutoMonitorInterval(try c.decodeIfPresent(Int.self, forKey: .autoOpenScheduledIntervalMinutes) ?? defaultAutoMonitorIntervalMinutes)
-        autoCloseEndedEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoCloseEndedEnabled) ?? false
-        autoCloseEndedIntervalMinutes = normalizedAutoMonitorInterval(try c.decodeIfPresent(Int.self, forKey: .autoCloseEndedIntervalMinutes) ?? defaultAutoMonitorIntervalMinutes)
         autoRatingEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoRatingEnabled) ?? false
         autoRatingIntervalMinutes = normalizedAutoMonitorInterval(try c.decodeIfPresent(Int.self, forKey: .autoRatingIntervalMinutes) ?? defaultAutoMonitorIntervalMinutes)
         let decodedRatingChoice = try c.decodeIfPresent(Int.self, forKey: .autoRatingChoiceIndex) ?? 0

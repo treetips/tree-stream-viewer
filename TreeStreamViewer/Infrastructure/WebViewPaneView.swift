@@ -587,36 +587,6 @@ nonisolated public enum WebViewScripts {
     return __tsvPayload;
     """
 
-    /// 現在表示している動画・ライブ配信が終了しているかどうかを返す。
-    /// オートプレイで別の動画へ遷移済みのタブは現在の動画が再生中のため true にならない。
-    public static let videoEndedScript = """
-    (() => {
-      try {
-        const player = document.querySelector('#movie_player');
-        const v = (player && player.querySelector('video')) || document.querySelector('video');
-        if (v && v.ended) return true;
-        // ライブ配信終了後は video.ended が true にならず、オフライン表示や一時停止で止まることがある。
-        const u = new URL(location.href);
-        const locationVideoId = u.pathname === '/watch' ? u.searchParams.get('v') : (u.pathname.split('/').filter(Boolean)[1] || null);
-        let pr = player && player.getPlayerResponse ? player.getPlayerResponse() : null;
-        if (!pr || !pr.videoDetails || (locationVideoId && pr.videoDetails.videoId !== locationVideoId)) {
-          const initial = window.ytInitialPlayerResponse || null;
-          if (initial && initial.videoDetails && (!locationVideoId || initial.videoDetails.videoId === locationVideoId)) pr = initial;
-          else pr = null;
-        }
-        if (pr && pr.microformat && pr.microformat.playerMicroformatRenderer) {
-          const lbd = pr.microformat.playerMicroformatRenderer.liveBroadcastDetails || null;
-          const isUpcoming = pr.videoDetails.isUpcoming === true;
-          // ライブ配信は終了後にアーカイブへ切り替わったり、オフライン表示のまま止まったりする。
-          // どちらの場合も video.ended にならないため、終了済みのライブ配信そのものを判定する。
-          const isPastLive = lbd && lbd.isLiveNow === false && !isUpcoming;
-          if (isPastLive) return true;
-        }
-        return false;
-      } catch (e) { return false; }
-    })()
-    """
-
     /// YouTubeの高評価または低評価ボタンを1回クリックする。
     /// すでに高評価・低評価のどちらかが押されている場合は何もしない。戻り値は実際に押したかどうか。
     public static func autoRatingScript(like: Bool) -> String {

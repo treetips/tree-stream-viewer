@@ -677,36 +677,6 @@ public struct SettingsDialog: View {
         VStack(alignment: .leading, spacing: 16) {
             liquidGlassCard {
                 VStack(alignment: .leading, spacing: 0) {
-                    settingsRow(label: .配信予定枠を自動で開く) {
-                        Toggle("", isOn: Binding(get: { viewModel.autoOpenScheduledEnabled }, set: { viewModel.autoOpenScheduledEnabled = $0 }))
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                    }
-                    Divider().padding(.horizontal, 16)
-                    monitorIntervalRow(minutes: Binding(
-                        get: { viewModel.autoOpenScheduledIntervalMinutes },
-                        set: { viewModel.autoOpenScheduledIntervalMinutes = $0 }))
-                    .disabled(!viewModel.autoOpenScheduledEnabled)
-                    automationNote(.監視時点から5分後までの配信予定枠を自動で開きます)
-                }
-            }
-            liquidGlassCard {
-                VStack(alignment: .leading, spacing: 0) {
-                    settingsRow(label: .配信終了枠を自動で閉じる) {
-                        Toggle("", isOn: Binding(get: { viewModel.autoCloseEndedEnabled }, set: { viewModel.autoCloseEndedEnabled = $0 }))
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                    }
-                    Divider().padding(.horizontal, 16)
-                    monitorIntervalRow(minutes: Binding(
-                        get: { viewModel.autoCloseEndedIntervalMinutes },
-                        set: { viewModel.autoCloseEndedIntervalMinutes = $0 }))
-                    .disabled(!viewModel.autoCloseEndedEnabled)
-                    automationNote(.終了した配信・動画を自動で閉じます)
-                }
-            }
-            liquidGlassCard {
-                VStack(alignment: .leading, spacing: 0) {
                     settingsRow(label: .自動評価) {
                         Picker("", selection: Binding(
                             get: { viewModel.autoRatingSelection },

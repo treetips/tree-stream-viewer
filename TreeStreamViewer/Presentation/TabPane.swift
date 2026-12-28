@@ -286,17 +286,6 @@ public final class TabPane: ObservableObject, Identifiable {
         return .success(outcome.streams)
     }
 
-    /// メイン動画が終了したかどうか。YouTubeの動画ページ以外では常に false を返す。
-    public func isVideoEnded() async -> Bool {
-        guard let webView,
-              youtubeVideoID(from: webView.url?.absoluteString ?? currentURL) != nil else { return false }
-        return await withCheckedContinuation { continuation in
-            webView.evaluateJavaScript(WebViewScripts.videoEndedScript) { value, _ in
-                continuation.resume(returning: (value as? NSNumber)?.boolValue ?? (value as? Bool) ?? false)
-            }
-        }
-    }
-
     /// 高評価または低評価を自動で押す。既にどちらか押されていれば何もしない。
     @discardableResult
     public func clickAutoRating(like: Bool) async -> Bool {

@@ -1039,7 +1039,7 @@ public struct AppView: View {
     }
 }
 
-/// 自動監視3項目の次回時刻を2段で小さく並べる常時表示。実行中の項目だけ2行目を「実行中」にして流光で囲む。
+/// 自動評価の次回時刻を2段で小さく並べる常時表示。実行中は2行目を「実行中」にして流光で囲む。
 struct AutomationStatusStripView: View {
     @ObservedObject var viewModel: AppViewModel
 
@@ -1052,10 +1052,6 @@ struct AutomationStatusStripView: View {
 
     private var items: [StatusItem] {
         [
-            StatusItem(id: 0, title: viewModel.localized(.配信予定枠を自動で開く),
-                       nextDate: viewModel.nextAutoOpenAt, isRunning: viewModel.isAutoOpenRunning),
-            StatusItem(id: 1, title: viewModel.localized(.配信終了枠を自動で閉じる),
-                       nextDate: viewModel.nextAutoCloseAt, isRunning: viewModel.isAutoCloseRunning),
             StatusItem(id: 2, title: viewModel.localized(.自動評価),
                        nextDate: viewModel.nextAutoRatingAt, isRunning: viewModel.isAutoRatingRunning)
         ]
