@@ -106,6 +106,10 @@ public final class TabPane: ObservableObject, Identifiable {
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(
+            source: WebViewScripts.mediaBufferTrimScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(
             source: WebViewScripts.userCSSScript(styles: userCSSStyles),
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true))
