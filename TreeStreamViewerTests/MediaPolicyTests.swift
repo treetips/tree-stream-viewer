@@ -308,6 +308,251 @@ final class MediaPolicyTests: XCTestCase {
         XCTAssertEqual(try evaluate("__messages.length", in: context).toInt32(), 1)
     }
 
+    private let bufferTrimPrelude = """
+    var window = this;
+    var location = { hostname: 'www.youtube.com' };
+    var __intervals = [];
+    var __timeouts = [];
+    var __videos = [];
+    var __mainVideo = null;
+    var __blobSeq = 0;
+    var URL = {
+      createObjectURL: function(obj) {
+        var url = 'blob:test-' + (++__blobSeq);
+        this._map = this._map || {};
+        this._map[url] = obj;
+        return url;
+      },
+      revokeObjectURL: function(url) {
+        if (this._map) delete this._map[url];
+      }
+    };
+    function setInterval(fn, ms) { __intervals.push({ fn: fn, ms: ms }); return __intervals.length; }
+    function setTimeout(fn, ms) { __timeouts.push({ fn: fn, ms: ms }); return __timeouts.length; }
+    function __runTimeouts() {
+      var pending = __timeouts.splice(0, __timeouts.length);
+      pending.forEach(function(t) { t.fn(); });
+    }
+    function __fireUpdateEnd(sb) {
+      (sb._listeners.updateend || []).slice().forEach(function(fn) { fn(); });
+    }
+    function __makeSourceBuffer(ranges) {
+      var sb = {
+        updating: false,
+        ranges: ranges,
+        removed: [],
+        _listeners: {},
+        addEventListener: function(name, fn) {
+          (this._listeners[name] = this._listeners[name] || []).push(fn);
+        },
+        remove: function(s, e) { this.removed.push([s, e]); }
+      };
+      sb.buffered = {
+        get length() { return sb.ranges.length; },
+        start: function(i) { return sb.ranges[i][0]; },
+        end: function(i) { return sb.ranges[i][1]; }
+      };
+      return sb;
+    }
+    function MediaSource() { this.readyState = 'open'; this.sourceBuffers = []; }
+    MediaSource.prototype.addSourceBuffer = function() {
+      var sb = __makeSourceBuffer([[0, 1000]]);
+      this.sourceBuffers.push(sb);
+      return sb;
+    };
+    MediaSource.prototype.removeSourceBuffer = function(sb) {
+      var i = Array.prototype.indexOf.call(this.sourceBuffers, sb);
+      if (i >= 0) this.sourceBuffers.splice(i, 1);
+    };
+    function ManagedMediaSource() { this.readyState = 'open'; this.sourceBuffers = []; }
+    ManagedMediaSource.prototype = Object.create(MediaSource.prototype);
+    ManagedMediaSource.prototype.constructor = ManagedMediaSource;
+    ManagedMediaSource.prototype.addSourceBuffer = function() {
+      var sb = __makeSourceBuffer([[0, 1000]]);
+      this.sourceBuffers.push(sb);
+      return sb;
+    };
+    var document = {
+      hidden: false,
+      querySelector: function(sel) { return sel === '#movie_player video' ? __mainVideo : null; },
+      querySelectorAll: function(sel) { return sel === 'video' ? __videos.slice() : []; }
+    };
+    """
+
+    private func makeBufferTrimContext() throws -> JSContext {
+        let context = JSContext()!
+        try evaluate(bufferTrimPrelude, in: context)
+        try evaluate(WebViewScripts.mediaBufferTrimScript, in: context)
+        return context
+    }
+
+    private func runBufferTrim(in context: JSContext) throws {
+        try evaluate("""
+        __intervals.filter(function(i) { return i.ms === 30000; }).forEach(function(i) { i.fn(); });
+        """, in: context)
+    }
+
+    func testBufferTrimRemovesOnlyOldRangesOnYouTube() throws {
+        let context = try makeBufferTrimContext()
+        try evaluate("""
+        var ms = new MediaSource();
+        var audio = ms.addSourceBuffer();
+        var video = ms.addSourceBuffer();
+        var v = { currentTime: 500, paused: false, ended: false, seeking: false };
+        v.src = URL.createObjectURL(ms);
+        __mainVideo = v;
+        __videos.push(v);
+        """, in: context)
+        try runBufferTrim(in: context)
+
+        XCTAssertEqual(try evaluate("JSON.stringify(audio.removed)", in: context).toString(), "[[0,440]]")
+        XCTAssertEqual(try evaluate("JSON.stringify(video.removed)", in: context).toString(), "[[0,440]]")
+
+        // 二重注入してもタイマーは増えない。
+        try evaluate(WebViewScripts.mediaBufferTrimScript, in: context)
+        XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 1)
+    }
+
+    func testBufferTrimSkipsWhileNotActivelyPlayingOrNearBufferedStart() throws {
+        let context = try makeBufferTrimContext()
+        try evaluate("""
+        var ms = new MediaSource();
+        var sb = ms.addSourceBuffer();
+        var v = { currentTime: 500, paused: false, ended: false, seeking: false };
+        v.src = URL.createObjectURL(ms);
+        __mainVideo = v;
+        __videos.push(v);
+        """, in: context)
+
+        for condition in [
+            "v.currentTime = 30;",
+            "v.currentTime = 500; v.paused = true;",
+            "v.paused = false; v.seeking = true;",
+            "v.seeking = false; document.hidden = true;",
+            "document.hidden = false; sb.updating = true;",
+            "sb.updating = false; sb.ranges = [[450, 1000]];",
+        ] {
+            try evaluate(condition, in: context)
+            try runBufferTrim(in: context)
+            XCTAssertEqual(try evaluate("sb.removed.length", in: context).toInt32(), 0, condition)
+        }
+
+        try evaluate("sb.ranges = [[100, 1000]];", in: context)
+        try runBufferTrim(in: context)
+        XCTAssertEqual(try evaluate("JSON.stringify(sb.removed)", in: context).toString(), "[[100,440]]")
+    }
+
+    func testBufferTrimRetriesAfterUpdateEndAndRespectsGap() throws {
+        let context = try makeBufferTrimContext()
+        try evaluate("""
+        var ms = new MediaSource();
+        var sb = ms.addSourceBuffer();
+        var v = { currentTime: 500, paused: false, ended: false, seeking: false };
+        v.src = URL.createObjectURL(ms);
+        __mainVideo = v;
+        __videos.push(v);
+        sb.updating = true;
+        """, in: context)
+
+        // 更新中は削除せず、updateend後に遅延して再試行する。
+        try runBufferTrim(in: context)
+        try evaluate("sb.updating = false; __fireUpdateEnd(sb);", in: context)
+        XCTAssertEqual(try evaluate("__timeouts.length", in: context).toInt32(), 1)
+        try evaluate("__runTimeouts();", in: context)
+        XCTAssertEqual(try evaluate("JSON.stringify(sb.removed)", in: context).toString(), "[[0,440]]")
+
+        // 直前の削除から間を置かずupdateendが来ても再削除しない。
+        try evaluate("sb.ranges = [[0, 1000]]; sb.updating = true; sb.updating = false; __fireUpdateEnd(sb); __runTimeouts();", in: context)
+        XCTAssertEqual(try evaluate("sb.removed.length", in: context).toInt32(), 1)
+    }
+
+    func testBufferTrimDoesNotTrimOtherVideos() throws {
+        let context = try makeBufferTrimContext()
+        try evaluate("""
+        var mainMS = new MediaSource();
+        var mainSB = mainMS.addSourceBuffer();
+        var previewMS = new MediaSource();
+        var previewSB = previewMS.addSourceBuffer();
+        var v = { currentTime: 500, paused: false, ended: false, seeking: false };
+        v.src = URL.createObjectURL(mainMS);
+        __mainVideo = v;
+        __videos.push(v);
+        var preview = { currentTime: 5, paused: false, ended: false, seeking: false };
+        preview.src = URL.createObjectURL(previewMS);
+        __videos.push(preview);
+        """, in: context)
+        try runBufferTrim(in: context)
+
+        XCTAssertEqual(try evaluate("JSON.stringify(mainSB.removed)", in: context).toString(), "[[0,440]]")
+        XCTAssertEqual(try evaluate("JSON.stringify(previewSB.removed)", in: context).toString(), "[]")
+    }
+
+    func testBufferTrimMatchesMediaSourceAttachedViaSrcObject() throws {
+        let context = try makeBufferTrimContext()
+        try evaluate("""
+        var ms = new ManagedMediaSource();
+        var sb = ms.addSourceBuffer();
+        var v = { currentTime: 500, paused: false, ended: false, seeking: false, srcObject: ms };
+        __mainVideo = v;
+        __videos.push(v);
+        """, in: context)
+        try runBufferTrim(in: context)
+        XCTAssertEqual(try evaluate("JSON.stringify(sb.removed)", in: context).toString(), "[[0,440]]")
+    }
+
+    func testBufferTrimPrunesRemovedSourceBuffersEvenWhileHidden() throws {
+        let context = try makeBufferTrimContext()
+        try evaluate("""
+        var ms = new MediaSource();
+        var kept = ms.addSourceBuffer();
+        var dropped = ms.addSourceBuffer();
+        var v = { currentTime: 500, paused: false, ended: false, seeking: false };
+        v.src = URL.createObjectURL(ms);
+        __mainVideo = v;
+        __videos.push(v);
+        ms.removeSourceBuffer(dropped);
+        dropped.updating = true;
+        document.hidden = true;
+        """, in: context)
+        try runBufferTrim(in: context)
+        try evaluate("document.hidden = false;", in: context)
+        try runBufferTrim(in: context)
+
+        XCTAssertEqual(try evaluate("JSON.stringify(kept.removed)", in: context).toString(), "[[0,440]]")
+        XCTAssertEqual(try evaluate("JSON.stringify(dropped.removed)", in: context).toString(), "[]")
+    }
+
+    func testBufferTrimAlsoWrapsManagedMediaSource() throws {
+        let context = try makeBufferTrimContext()
+        try evaluate("""
+        var ms = new ManagedMediaSource();
+        var sb = ms.addSourceBuffer();
+        var v = { currentTime: 500, paused: false, ended: false, seeking: false };
+        v.src = URL.createObjectURL(ms);
+        __mainVideo = v;
+        __videos.push(v);
+        """, in: context)
+        try runBufferTrim(in: context)
+        XCTAssertEqual(try evaluate("JSON.stringify(sb.removed)", in: context).toString(), "[[0,440]]")
+    }
+
+    func testBufferTrimIsDisabledOutsideYouTube() throws {
+        let context = JSContext()!
+        try evaluate(bufferTrimPrelude.replacingOccurrences(of: "www.youtube.com", with: "example.com"), in: context)
+        try evaluate(WebViewScripts.mediaBufferTrimScript, in: context)
+        try evaluate("""
+        var ms = new MediaSource();
+        var sb = ms.addSourceBuffer();
+        var v = { currentTime: 500, paused: false, ended: false, seeking: false };
+        v.src = URL.createObjectURL(ms);
+        __mainVideo = v;
+        __videos.push(v);
+        """, in: context)
+        try runBufferTrim(in: context)
+        XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 0)
+        XCTAssertEqual(try evaluate("JSON.stringify(sb.removed)", in: context).toString(), "[]")
+    }
+
     private func makeSuspensionContext() throws -> JSContext {
         let context = JSContext()!
         try evaluate("""
