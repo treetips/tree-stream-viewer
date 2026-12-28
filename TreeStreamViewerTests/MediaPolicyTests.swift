@@ -424,6 +424,84 @@ final class MediaPolicyTests: XCTestCase {
         XCTAssertEqual(try evaluate("Object.values(__els)[0].textContent", in: context).toString(), "body{color:blue}")
     }
 
+    private func makeVideoEndedContext(
+        locationVideoID: String = "abc",
+        videoID: String? = "abc",
+        playerResponse: String? = "null",
+        initialResponse: String = "null",
+        videoEnded: Bool = false,
+        hasVideo: Bool = true
+    ) throws -> JSContext {
+        let context = JSContext()!
+        try evaluate("""
+        var window = this;
+        var __search = { get: function(k) { return k === 'v' ? '\(locationVideoID)' : null; } };
+        function URL(href) { return { pathname: '/watch', searchParams: __search }; }
+        var location = { href: 'https://www.youtube.com/watch?v=\(locationVideoID)' };
+        var __video = \(hasVideo ? "{ ended: \(videoEnded) }" : "null");
+        var __player = {
+          querySelector: function(sel) { return sel === 'video' ? __video : null; },
+          getPlayerResponse: function() { return \(playerResponse ?? "null"); }
+        };
+        var document = {
+          querySelector: function(sel) {
+            if (sel === '#movie_player') return __player;
+            if (sel === 'video') return __video;
+            return null;
+          }
+        };
+        window.ytInitialPlayerResponse = \(initialResponse);
+        """, in: context)
+        return context
+    }
+
+    private func videoEndedResponse(videoID: String, isLiveNow: Bool?, isUpcoming: Bool) -> String {
+        let lbd = isLiveNow.map { "{ isLiveNow: \($0) }" } ?? "null"
+        return """
+        { videoDetails: { videoId: '\(videoID)', isUpcoming: \(isUpcoming) },
+          microformat: { playerMicroformatRenderer: { liveBroadcastDetails: \(lbd) } } }
+        """
+    }
+
+    private func isVideoEnded(in context: JSContext) throws -> Bool {
+        try evaluate(WebViewScripts.videoEndedScript, in: context).toBool()
+    }
+
+    func testVideoEndedScriptDetectsEndedLiveStreamsIncludingArchives() throws {
+        let pastLive = videoEndedResponse(videoID: "abc", isLiveNow: false, isUpcoming: false)
+
+        // アーカイブへ切り替わって video 要素が残っていても、終了済みのライブ配信なら終了とみなす。
+        let archive = try makeVideoEndedContext(playerResponse: pastLive, videoEnded: false, hasVideo: true)
+        XCTAssertTrue(try isVideoEnded(in: archive))
+
+        // オフライン表示で video 要素が無い場合も終了とみなす。
+        let offline = try makeVideoEndedContext(playerResponse: pastLive, hasVideo: false)
+        XCTAssertTrue(try isVideoEnded(in: offline))
+
+        // 配信中のライブは終了とみなさない。
+        let live = try makeVideoEndedContext(
+            playerResponse: videoEndedResponse(videoID: "abc", isLiveNow: true, isUpcoming: false), hasVideo: true)
+        XCTAssertFalse(try isVideoEnded(in: live))
+
+        // 配信予定の枠は終了とみなさない。
+        let upcoming = try makeVideoEndedContext(
+            playerResponse: videoEndedResponse(videoID: "abc", isLiveNow: false, isUpcoming: true), hasVideo: false)
+        XCTAssertFalse(try isVideoEnded(in: upcoming))
+
+        // 通常の終了動画は video.ended で判定する。
+        let endedVideo = try makeVideoEndedContext(
+            playerResponse: "{ videoDetails: { videoId: 'abc' } }", videoEnded: true, hasVideo: true)
+        XCTAssertTrue(try isVideoEnded(in: endedVideo))
+
+        // オートプレイで別動画へ進んだタブは、現在の動画が終了していなければ閉じない。
+        let autoplay = try makeVideoEndedContext(
+            locationVideoID: "next",
+            playerResponse: "{ videoDetails: { videoId: 'next' } }",
+            initialResponse: pastLive,
+            hasVideo: true)
+        XCTAssertFalse(try isVideoEnded(in: autoplay))
+    }
+
     func testAdBlockRulesExcludeMainFrameAndCompileSuccessfully() throws {
         let data = try XCTUnwrap(AdBlockContentRules.encodedJSON.data(using: .utf8))
         let rules = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
