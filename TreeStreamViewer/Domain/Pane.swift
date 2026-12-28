@@ -248,21 +248,6 @@ nonisolated public func nextAlignedMonitoringDate(intervalMinutes: Int, after no
     return candidate
 }
 
-/// 自動で開く配信枠の対象を選ぶ。既に配信が始まっている枠と、現在から指定分数以内に始まる配信予定を対象にする。
-/// 同じ動画IDは先に現れたものを採用する。
-nonisolated public func scheduledYouTubeStreamsToAutoOpen(_ candidates: [YouTubeStreamCandidate],
-                                                           withinMinutes minutes: Int = 5,
-                                                           now: Date = Date()) -> [YouTubeStreamCandidate] {
-    let limit = now.addingTimeInterval(Double(max(minutes, 0)) * 60)
-    var seen = Set<String>()
-    return candidates.filter { candidate in
-        guard !candidate.videoID.isEmpty, seen.insert(candidate.videoID).inserted else { return false }
-        if candidate.isLive { return true }
-        guard let start = candidate.startsAt else { return false }
-        return start >= now && start <= limit
-    }
-}
-
 /// サブタブを配信予定時間の順に並び替えた結果を返す。昇順は早く始まる順、降順は遅く始まる順。
 /// 時刻が不明なタブは元の順序を保ったまま末尾に残し、同刻のタブも元の順序を保つ（安定ソート）。
 nonisolated public func sortedSubtabsByStartTime(_ subtabs: [PaneId], startTimes: [PaneId: Date], ascending: Bool) -> [PaneId] {
