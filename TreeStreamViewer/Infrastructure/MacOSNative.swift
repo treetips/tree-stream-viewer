@@ -94,6 +94,10 @@ public final class ShortcutMonitor {
     }
 
     private func handle(_ event: NSEvent) -> NSEvent? {
+        // 設定ウィンドウがキーウィンドウのときは、Esc や ⌘W などの操作をそちらへ渡す。
+        if NSApp.keyWindow is SettingsWindow {
+            return event
+        }
         let flags = event.modifierFlags
         // 検索バーのフォーカスが外れていても Esc で閉じられるようにする。
         // ダイアログ（シート）表示中はそちらの Esc を優先する。
@@ -258,15 +262,19 @@ extension WKWebView {
     }
 }
 
-/// アドレスバーの右側の空き領域をウィンドウのドラッグ領域にする表現。
+/// ツールバーの空き領域をウィンドウのドラッグ領域にする表現。
 public struct WindowDragRepresentable: NSViewRepresentable {
     public init() {}
     public func makeNSView(context: Context) -> WindowDragView { WindowDragView() }
     public func updateNSView(_ nsView: WindowDragView, context: Context) {}
 }
 
-/// アドレスバーの右側の空き領域をウィンドウのドラッグ領域にするビュー。
+/// ツールバーの空き領域をウィンドウのドラッグ領域にするビュー。
+/// Why not 自前で `setFrameOrigin` を毎イベント呼ぶか: SwiftUI の再レイアウトが
+/// イベントごとに走ってガクガクするため、AppKit のネイティブなウィンドウ移動に任せる。
 public final class WindowDragView: NSView {
+    public override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     public override func mouseDown(with event: NSEvent) {
         window?.performDrag(with: event)
     }

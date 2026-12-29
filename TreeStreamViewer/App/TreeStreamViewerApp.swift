@@ -50,6 +50,7 @@ public func resolvedWindowFrame(
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let viewModel = CompositionRoot.makeViewModel()
+    private let settingsWindowController = SettingsWindowController()
     private var shortcutMonitor: ShortcutMonitor?
     private var settingsSubscription: AnyCancellable?
     private var didRestoreWindowFrame = false
@@ -61,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let icon = NSImage(named: "TreeIcon") {
             NSApp.applicationIconImage = icon
         }
+        settingsWindowController.bind(viewModel: viewModel)
         // タイトルバー領域をコンテンツに統合する（トラフィックライトは最上行に残る）。
         // Scene の windowStyle だけでは保存済みウィンドウでタイトルバー行が残る場合があるため、実ウィンドウにも適用する。
         NotificationCenter.default.addObserver(self, selector: #selector(windowDidBecomeKey(_:)),
@@ -69,6 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                name: NSWindow.didMoveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(windowGeometryDidChange(_:)),
                                                name: NSWindow.didResizeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
+                                               name: NSWindow.willCloseNotification, object: nil)
         for window in NSApp.windows {
             applyMainWindowStyle(to: window)
             restoreWindowFrameIfNeeded(to: window)
@@ -111,6 +115,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         restoreWindowFrameIfNeeded(to: window)
     }
 
+    /// メインウィンドウを閉じたら設定ウィンドウも閉じ、設定だけが残る状態にしない。
+    @objc private func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, isMainWindow(window) else { return }
+        settingsWindowController.close()
+    }
+
     /// 保存済みのディスプレイ・座標・サイズをメインウィンドウへ1回だけ復元する。
     private func restoreWindowFrameIfNeeded(to window: NSWindow) {
         guard isMainWindow(window) else { return }
@@ -135,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 最初にキーとなった通常ウィンドウを保存・復元の対象に固定する。
     private func isMainWindow(_ window: NSWindow) -> Bool {
-        guard !window.isSheet, !(window is NSPanel) else { return false }
+        guard !window.isSheet, !(window is NSPanel), !(window is SettingsWindow) else { return false }
         if let mainWindow {
             return window === mainWindow
         }

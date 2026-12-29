@@ -70,6 +70,8 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var userCSSStyles: [UserCSSStyle] = []
     @Published public var showingAddTabDialog = false
     @Published public var showingSettingsDialog = false
+    /// 独立した設定ウィンドウを開くハンドラ。App層で注入する。
+    public var openSettingsWindow: ((Int) -> Void)?
     /// 一括オープンする配信の選択ダイアログに渡す候補。nil のときはダイアログを閉じる。
     @Published public var streamSelectionRows: [StreamSelectionRow]?
     /// 設定ダイアログで選択中のタブ（0=基本設定, 1=ピン留め設定, 2=About, 3=ユーザーCSS, 4=自動化）。
@@ -357,10 +359,11 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    /// 指定タブで設定ダイアログを開く。
+    /// 指定タブで設定ウィンドウを開く。
     public func openSettings(tab: Int) {
         settingsSelectedTab = tab
         showingSettingsDialog = true
+        openSettingsWindow?(tab)
     }
 
     // MARK: - ユーザーCSS
