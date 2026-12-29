@@ -284,39 +284,90 @@ private extension View {
 /// ピン留めと外観・文字の大きさ・言語は即時反映される。
 public struct SettingsDialog: View {
     @ObservedObject public var viewModel: AppViewModel
+    /// 独立ウィンドウで開く場合の閉じるハンドラ。未指定時はシートの dismiss を使う。
+    var onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var pinnedURLText: String = ""
 
-    public init(viewModel: AppViewModel) { self.viewModel = viewModel }
+    public init(viewModel: AppViewModel, onClose: (() -> Void)? = nil) {
+        self.viewModel = viewModel
+        self.onClose = onClose
+    }
+
+    private func closeDialog() {
+        if let onClose {
+            onClose()
+        } else {
+            dismiss()
+        }
+    }
 
     public var body: some View {
         dialogBody
             .liquidGlassSheet(settings: viewModel.settings)
-            .frame(width: 720, height: 540)
+            // 独立ウィンドウではタイトルバー領域まで含めた高さに追従させる。
+            .frame(width: 720)
+            .frame(minHeight: 540)
+    }
+
+    /// ダイアログ上部のドラッグ用ツールバー。
+    /// ウィンドウを動かして Liquid Glass の透け具合を背後の内容と比較できるようにする。
+    private var settingsToolbar: some View {
+        HStack(spacing: 8) {
+            Text(.設定)
+                .font(.headline)
+                .allowsHitTesting(false)
+            Spacer()
+            Button {
+                closeDialog()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(.閉じる)
+        }
+        // 赤黄緑のトラフィックライト領域を空ける（メインウィンドウと同じ余白）。
+        .padding(.leading, 74)
+        .padding(.trailing, 14)
+        .frame(height: 36)
+        .background {
+            // Why not WindowDragGesture か: タイトルバー非表示のウィンドウでは移動が始まらないため、
+            // AppKit の performDrag に任せる。背景全体を起点にし、前面のボタンは通常どおりヒットする。
+            WindowDragRepresentable()
+        }
+        .overlay(alignment: .bottom) {
+            Divider().opacity(0.5)
+        }
     }
 
     private var dialogBody: some View {
-        HStack(spacing: 0) {
-            sidebar
-                .frame(width: 190)
-            Divider().opacity(0.6)
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(tabTitle).font(.title3.weight(.semibold))
-                        content
+        VStack(spacing: 0) {
+            settingsToolbar
+            HStack(spacing: 0) {
+                sidebar
+                    .frame(width: 190)
+                Divider().opacity(0.6)
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(tabTitle).font(.title3.weight(.semibold))
+                            content
+                        }
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack {
+                        Spacer()
+                        Button(.閉じる) { closeDialog() }
+                            .keyboardShortcut(.defaultAction)
+                    }
+                    .padding(12)
                 }
-                HStack {
-                    Spacer()
-                    Button(.閉じる) { dismiss() }
-                        .keyboardShortcut(.defaultAction)
-                }
-                .padding(12)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
         }
     }
 

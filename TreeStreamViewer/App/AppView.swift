@@ -267,10 +267,6 @@ public struct AppView: View {
             AddTabDialog(viewModel: viewModel)
                 .environment(\.locale, viewModel.locale)
         }
-        .sheet(isPresented: $viewModel.showingSettingsDialog) {
-            SettingsDialog(viewModel: viewModel)
-                .environment(\.locale, viewModel.locale)
-        }
     }
 
     private func dynamicTypeSize(for index: Int) -> DynamicTypeSize {
@@ -289,7 +285,7 @@ public struct AppView: View {
 
     /// ⌘Lによるアドレスバーのフォーカス要求。シート表示中は背後のフィールドへ移さない。
     private func focusAddressBarFromShortcut() {
-        guard !viewModel.showingAddTabDialog, !viewModel.showingSettingsDialog,
+        guard !viewModel.showingAddTabDialog,
               viewModel.streamSelectionRows == nil,
               viewModel.updateController.alert == nil,
               viewModel.warningMessage == nil else { return }
