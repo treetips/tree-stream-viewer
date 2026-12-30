@@ -43,6 +43,15 @@ NSString *TSVNSString(const CefString &value) {
   return [NSString stringWithUTF8String:value.ToString().c_str()];
 }
 
+NSMutableSet<TSVCefBrowserView *> *TSVRetainedClosingViews() {
+  static NSMutableSet<TSVCefBrowserView *> *views;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    views = [NSMutableSet set];
+  });
+  return views;
+}
+
 NSString *TSVHostOfURLString(NSString *urlString) {
   NSURLComponents *components = [NSURLComponents componentsWithString:urlString];
   return components.host.lowercaseString;
@@ -144,8 +153,6 @@ class TSVClient : public CefClient,
  public:
   explicit TSVClient(TSVCefBrowserView *view) : view_(view) {}
 
-  void Detach() { view_ = nullptr; }
-
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
@@ -166,9 +173,11 @@ class TSVClient : public CefClient,
   bool DoClose(CefRefPtr<CefBrowser> /*browser*/) override { return false; }
 
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+    // Detach していないため view_ は有効。クローズ完了はここで確定させる。
+    TSVCefBrowserView *view = view_ ? view_ : TSVCefBrowserViewForID(browser->GetIdentifier());
     TSVCefUnregisterBrowserView(browser->GetIdentifier());
-    if (view_) {
-      [view_ tsv_handleBrowserClosed:browser->GetIdentifier()];
+    if (view) {
+      [view tsv_handleBrowserClosed:browser->GetIdentifier()];
     }
   }
 
@@ -405,8 +414,14 @@ class TSVClient : public CefClient,
 }
 
 - (void)dealloc {
+  BOOL wasRetained = [TSVRetainedClosingViews() containsObject:self];
   [self closeBrowser];
+  if (!wasRetained && [TSVRetainedClosingViews() containsObject:self]) {
+    // クローズ完了まで生存させる（初回の dealloc では _impl を解放しない）。
+    return;
+  }
   delete _impl;
+  _impl = nullptr;
 }
 
 - (BOOL)acceptsFirstResponder {
@@ -507,8 +522,8 @@ class TSVClient : public CefClient,
     return;
   }
   _impl->closed = YES;
-  if (_impl->client) {
-    _impl->client->Detach();
+  if (_impl->browser || _impl->creationRequested) {
+    [TSVRetainedClosingViews() addObject:self];
   }
   NSArray<TSVCefEvalCompletion> *completions = [_impl->pending.allValues copy];
   [_impl->pending removeAllObjects];
@@ -691,6 +706,7 @@ class TSVClient : public CefClient,
   if (_impl->browser && _impl->browser->GetIdentifier() == browserID) {
     _impl->browser = nullptr;
   }
+  [TSVRetainedClosingViews() removeObject:self];
 }
 
 @end

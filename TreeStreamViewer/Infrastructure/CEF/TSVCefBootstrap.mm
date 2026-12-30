@@ -2,6 +2,7 @@
 // レンダラ側ドキュメント開始スクリプト注入と、ページからの通知の振り分けを担う。
 
 #import "TSVCefBootstrap.h"
+#import <objc/runtime.h>
 #import "TSVCefBrowserView.h"
 
 #include <time.h>
@@ -269,6 +270,12 @@ CefRefPtr<TSVApp> TSVAppInstance;
   _handlingSendEvent = handlingSendEvent;
 }
 
+// Chrome の before-unload ダイアログが「ページに留まる」選択時に送るアクション。
+// 対応するメソッドがないと CEF 側から直接呼ばれて異常終了するため、無効な実装を置く（上流 CEF の修正と同趣旨）。
+- (void)cancelTerminate:(id)sender {
+  (void)sender;
+}
+
 - (void)sendEvent:(NSEvent *)event {
   CefScopedSendingEvent sendingEventScoper;
   [super sendEvent:event];
@@ -278,6 +285,45 @@ CefRefPtr<TSVApp> TSVAppInstance;
 
 @implementation TSVCefBootstrap
 
+namespace {
+
+const void *kTSVHandlingSendEventKey = &kTSVHandlingSendEventKey;
+
+BOOL TSVIsHandlingSendEvent(id self, SEL _cmd) {
+  (void)_cmd;
+  NSNumber *value = objc_getAssociatedObject(self, kTSVHandlingSendEventKey);
+  return value.boolValue;
+}
+
+void TSVSetHandlingSendEvent(id self, SEL _cmd, BOOL handling) {
+  (void)_cmd;
+  objc_setAssociatedObject(self, kTSVHandlingSendEventKey, @(handling), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+void TSVCancelTerminate(id self, SEL _cmd) {
+  // Chrome の before-unload ダイアログが「留まる」選択時に送るアクション。ここでは何もしない。
+  (void)self;
+  (void)_cmd;
+}
+
+// SwiftUI は起動時に NSApplication のクラスを自身のサブクラスへ差し替えるため、
+// CefAppProtocol のメソッドが実行時クラスに存在しない。そのためブートストラップで
+// 実行時クラスへ必要なメソッドを追加する（CEF が isHandlingSendEvent を参照するため）。
+void TSVInstallAppHandlingMethods() {
+  Class appClass = [NSApp class];
+  if (![appClass instancesRespondToSelector:@selector(isHandlingSendEvent)]) {
+    class_addMethod(appClass, @selector(isHandlingSendEvent), (IMP)TSVIsHandlingSendEvent, "B@:");
+  }
+  if (![appClass instancesRespondToSelector:@selector(setHandlingSendEvent:)]) {
+    class_addMethod(appClass, @selector(setHandlingSendEvent:), (IMP)TSVSetHandlingSendEvent, "v@:B");
+  }
+  if (![appClass instancesRespondToSelector:@selector(cancelTerminate:)]) {
+    class_addMethod(appClass, @selector(cancelTerminate:), (IMP)TSVCancelTerminate, "v@:@");
+  }
+}
+
+}  // namespace
+
 + (BOOL)startWithLocale:(NSString *)locale acceptLanguage:(NSString *)acceptLanguage {
   if (TSVStarted) {
     return YES;
@@ -286,6 +332,8 @@ CefRefPtr<TSVApp> TSVAppInstance;
   if (NSProcessInfo.processInfo.environment[@"XCTestConfigurationFilePath"] != nil) {
     return NO;
   }
+
+  TSVInstallAppHandlingMethods();
 
   // フレームワークは差し込み済みのものを使う。ローダはアプリの寿命の間保持する。
   static CefScopedLibraryLoader *loader = new CefScopedLibraryLoader();
