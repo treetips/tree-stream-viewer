@@ -10,6 +10,8 @@
 - (void)cefView:(NSView *)view didFailLoadWithErrorText:(NSString *)errorText;
 - (void)cefView:(NSView *)view receivedIpcMessage:(NSString *)message isMainFrame:(BOOL)isMainFrame;
 - (void)cefViewDidTerminateRenderProcess:(NSView *)view;
+/// ペイン内がクリックされた（選択状態にするための通知）。
+- (void)cefViewDidActivate:(NSView *)view;
 - (void)cefView:(NSView *)view fullscreenModeChanged:(BOOL)fullscreen;
 - (void)cefView:(NSView *)view requestedNewTabForURL:(NSString *)url;
 /// コンテキストメニューの表示文言を返す（同数の配列で返すこと）。
