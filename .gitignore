@@ -16,3 +16,6 @@ xcuserdata/
 # ローカルでのみ管理
 /docs/adr/
 /docs/code-review
+
+# CEF バイナリ（scripts/fetch-cef.sh で取得）
+/Vendor/

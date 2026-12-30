@@ -45,7 +45,7 @@ jobs:
             RANGE="${{ github.event.before }}..${{ github.sha }}"
           fi
           echo "diff range: $RANGE"
-          if git diff --name-only "$RANGE" | grep -Eq '^(TreeStreamViewer/|TreeStreamViewerTests/|assets/|TreeStreamViewer.xcodeproj/|\.xcode-version$|\.github/workflows/ci\.yml$)'; then
+          if git diff --name-only "$RANGE" | grep -Eq '^(TreeStreamViewer/|TreeStreamViewerTests/|assets/|TreeStreamViewer.xcodeproj/|\.xcode-version$|\.github/workflows/ci\.yml$|scripts/fetch-cef\.sh$|\.github/workflows/release\.yml$)'; then
             echo "swift=true" >> "$GITHUB_OUTPUT"
           else
             echo "swift=false" >> "$GITHUB_OUTPUT"
@@ -90,6 +90,16 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # CEF（Blink）のバイナリを取得する（scripts/fetch-cef.sh は冪等で、取得済みなら即座に終わる）。
+      - name: Cache CEF
+        uses: actions/cache@v6
+        with:
+          path: Vendor/CEF
+          key: cef-${{ runner.arch }}-${{ hashFiles('scripts/fetch-cef.sh', '.xcode-version') }}
+
+      - name: Fetch CEF
+        run: ./scripts/fetch-cef.sh
+
       # DerivedDataをキャッシュする。`-derivedDataPath`でワークスペース内を
       # 明示することで、ランナー間で絶対パスがずれず、前回のキャッシュを
       # 復元して差分だけを再ビルドできる。キーはソースとプロジェクト設定の
@@ -98,7 +108,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: build/DerivedData
-          key: ${{ runner.os }}-deriveddata-${{ hashFiles('.xcode-version', 'TreeStreamViewer.xcodeproj/project.pbxproj', 'TreeStreamViewer/**/*.swift', 'TreeStreamViewerTests/**/*.swift') }}
+          key: ${{ runner.os }}-deriveddata-${{ hashFiles('.xcode-version', 'scripts/fetch-cef.sh', 'TreeStreamViewer.xcodeproj/project.pbxproj', 'TreeStreamViewer/**/*.swift', 'TreeStreamViewer/**/*.mm', 'TreeStreamViewer/**/*.h', 'TreeStreamViewerTests/**/*.swift') }}
           restore-keys: |
             ${{ runner.os }}-deriveddata-
 

@@ -58,6 +58,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 位置・サイズを保存・復元する対象のメインウィンドウ。
     private weak var mainWindow: NSWindow?
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        TSVCefBootstrap.setAdBlockURLPatterns(AdBlockRules.urlPatterns)
+        // CEF のロケールと Accept-Language をアプリの言語設定に合わせる（YouTube 等の表示言語に反映される）。
+        let identifier = viewModel.locale.identifier.replacingOccurrences(of: "_", with: "-")
+        let languageCode = viewModel.locale.language.languageCode?.identifier ?? "en"
+        let acceptLanguage: String
+        if languageCode == "ja" {
+            acceptLanguage = "\(identifier),ja;q=0.9,en-US;q=0.8,en;q=0.7"
+        } else if languageCode == "en" {
+            acceptLanguage = "\(identifier),en;q=0.9"
+        } else {
+            acceptLanguage = "\(identifier),\(languageCode);q=0.9,en;q=0.7"
+        }
+        if !TSVCefBootstrap.start(withLocale: identifier, acceptLanguage: acceptLanguage) {
+            NSLog("[cef] bootstrap failed; browser panes will stay blank")
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let icon = NSImage(named: "TreeIcon") {
             NSApp.applicationIconImage = icon
@@ -92,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let pane = vm?.activePane, pane.isFindBarVisible else { return false }
                 if pane.isFindFieldFocused { return true }
                 guard let responder = NSApp.keyWindow?.firstResponder else { return false }
-                return WebEditingShortcut.responderChainContainsWebView(responder)
+                return WebEditingShortcut.responderChainContainsBrowserView(responder)
             },
             closeFindInPage: { [weak vm] in vm?.activePane?.closeFindBar() }
         ))
@@ -102,7 +120,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsSubscription = viewModel.$settings.sink { [weak self] settings in
             self?.applyAppearanceIndex(settings.appearanceIndex)
         }
-        ContextMenuLocalizer.install()
         Task.detached {
             GitHubAppUpdater().cleanupBackups()
         }
@@ -190,6 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             viewModel.saveWindowGeometry(windowGeometry(of: mainWindow))
         }
         viewModel.persistSession()
+        // セッションと幾何を保存してから CEF を終了する（終了処理で固まっても状態を失わないため）。
+        TSVCefBootstrap.shutdown()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

@@ -23,14 +23,19 @@
 		00000000000000000000001E /* GitHubAppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001D /* GitHubAppUpdater.swift */; };
 		000000000000000000000020 /* JsonSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001F /* JsonSettingsStore.swift */; };
 		000000000000000000000022 /* MacOSNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000021 /* MacOSNative.swift */; };
-		000000000000000000000024 /* WebViewPaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023 /* WebViewPaneView.swift */; };
+		000000000000000000000024 /* PaneScripts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023 /* PaneScripts.swift */; };
+		000000000000000000000070 /* TSVCefBootstrap.h in Headers */ = {isa = PBXBuildFile; fileRef = 000000000000000000000076 /* TSVCefBootstrap.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		000000000000000000000071 /* TSVCefBrowserView.h in Headers */ = {isa = PBXBuildFile; fileRef = 000000000000000000000078 /* TSVCefBrowserView.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		000000000000000000000072 /* TSVCefBootstrap.mm in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000077 /* TSVCefBootstrap.mm */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		000000000000000000000073 /* TSVCefBrowserView.mm in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000079 /* TSVCefBrowserView.mm */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		000000000000000000000074 /* libcef_dll_wrapper.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000075 /* libcef_dll_wrapper.a */; };
+		00000000000000000000007C /* CefPaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000007B /* CefPaneView.swift */; };
 		000000000000000000000026 /* DomainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000025 /* DomainTests.swift */; };
 		000000000000000000000061 /* MediaPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000060 /* MediaPolicyTests.swift */; };
 		000000000000000000000063 /* LiquidGlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000062 /* LiquidGlassStyle.swift */; };
 		000000000000000000000028 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000027 /* SettingsStoreTests.swift */; };
 		00000000000000000000002A /* UpdaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000029 /* UpdaterTests.swift */; };
 		00000000000000000000002C /* UpdateControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002B /* UpdateControllerTests.swift */; };
-		000000000000000000000031 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002F /* WebKit.framework */; };
 		000000000000000000000032 /* CryptoKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000030 /* CryptoKit.framework */; };
 		000000000000000000000053 /* TabSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000052 /* TabSession.swift */; };
 		000000000000000000000055 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000054 /* SessionStore.swift */; };
@@ -58,6 +63,7 @@
 		000000000000000000000007 /* AppInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppInfo.swift"; sourceTree = "<group>"; };
 		000000000000000000000009 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppSettings.swift"; sourceTree = "<group>"; };
 		00000000000000000000000B /* GridLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GridLayout.swift"; sourceTree = "<group>"; };
+		000000000000000000000081 /* TSVCef-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "TSVCef-Bridging-Header.h"; sourceTree = "<group>"; };
 		00000000000000000000000D /* Pane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Pane.swift"; sourceTree = "<group>"; };
 		00000000000000000000000F /* URLPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "URLPolicy.swift"; sourceTree = "<group>"; };
 		000000000000000000000011 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppUpdater.swift"; sourceTree = "<group>"; };
@@ -69,7 +75,7 @@
 		00000000000000000000001D /* GitHubAppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GitHubAppUpdater.swift"; sourceTree = "<group>"; };
 		00000000000000000000001F /* JsonSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JsonSettingsStore.swift"; sourceTree = "<group>"; };
 		000000000000000000000021 /* MacOSNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacOSNative.swift"; sourceTree = "<group>"; };
-		000000000000000000000023 /* WebViewPaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebViewPaneView.swift"; sourceTree = "<group>"; };
+		000000000000000000000023 /* PaneScripts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PaneScripts.swift"; sourceTree = "<group>"; };
 		000000000000000000000025 /* DomainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DomainTests.swift"; sourceTree = "<group>"; };
 		000000000000000000000060 /* MediaPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaPolicyTests.swift"; sourceTree = "<group>"; };
 		000000000000000000000027 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsStoreTests.swift"; sourceTree = "<group>"; };
@@ -77,7 +83,6 @@
 		00000000000000000000002B /* UpdateControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UpdateControllerTests.swift"; sourceTree = "<group>"; };
 		00000000000000000000002D /* TreeStreamViewer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TreeStreamViewer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		00000000000000000000002E /* TreeStreamViewerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TreeStreamViewerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		00000000000000000000002F /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		000000000000000000000030 /* CryptoKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CryptoKit.framework; path = System/Library/Frameworks/CryptoKit.framework; sourceTree = SDKROOT; };
 		000000000000000000000050 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		00000000000000000000005E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -88,12 +93,19 @@
 		00000000000000000000005A /* UserCSSStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserCSSStore.swift; sourceTree = "<group>"; };
 		00000000000000000000005C /* JsonUserCSSStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JsonUserCSSStore.swift; sourceTree = "<group>"; };
 		000000000000000000000062 /* LiquidGlassStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassStyle.swift; sourceTree = "<group>"; };
+		000000000000000000000075 /* libcef_dll_wrapper.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libcef_dll_wrapper.a; path = "Vendor/CEF/current/build-wrapper/libcef_dll_wrapper/libcef_dll_wrapper.a"; sourceTree = "<group>"; };
+		000000000000000000000076 /* TSVCefBootstrap.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TSVCefBootstrap.h; sourceTree = "<group>"; };
+		000000000000000000000077 /* TSVCefBootstrap.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = TSVCefBootstrap.mm; sourceTree = "<group>"; };
+		000000000000000000000078 /* TSVCefBrowserView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TSVCefBrowserView.h; sourceTree = "<group>"; };
+		000000000000000000000079 /* TSVCefBrowserView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = TSVCefBrowserView.mm; sourceTree = "<group>"; };
+		00000000000000000000007A /* TSVCefProcessHelperMain.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = TSVCefProcessHelperMain.mm; sourceTree = "<group>"; };
+		00000000000000000000007B /* CefPaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CefPaneView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 /* Begin PBXFrameworksBuildPhase section */
 		000000000000000000000040 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = (000000000000000000000031, 000000000000000000000032, );
+			files = (000000000000000000000032, 000000000000000000000074, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		000000000000000000000043 /* Frameworks */ = {
@@ -106,7 +118,7 @@
 /* Begin PBXGroup section */
 		000000000000000000000036 /* App */ = {
 			isa = PBXGroup;
-			children = (000000000000000000000001, 000000000000000000000003, 000000000000000000000005, 000000000000000000000064, );
+			children = (000000000000000000000001, 000000000000000000000003, 000000000000000000000005, 000000000000000000000064, 000000000000000000000081, );
 			path = App;
 			sourceTree = "<group>";
 		};
@@ -128,9 +140,15 @@
 			path = Presentation;
 			sourceTree = "<group>";
 		};
+		000000000000000000000080 /* CEF */ = {
+			isa = PBXGroup;
+			children = (000000000000000000000076, 000000000000000000000077, 000000000000000000000078, 000000000000000000000079, 00000000000000000000007A, 00000000000000000000007B, );
+			path = CEF;
+			sourceTree = "<group>";
+		};
 		00000000000000000000003A /* Infrastructure */ = {
 			isa = PBXGroup;
-			children = (00000000000000000000001D, 00000000000000000000001F, 000000000000000000000021, 000000000000000000000023, 000000000000000000000056, 00000000000000000000005C, );
+			children = (00000000000000000000001D, 00000000000000000000001F, 000000000000000000000021, 000000000000000000000023, 000000000000000000000056, 00000000000000000000005C, 000000000000000000000080, );
 			path = Infrastructure;
 			sourceTree = "<group>";
 		};
@@ -157,11 +175,43 @@
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
+/* Begin PBXHeadersBuildPhase section */
+		00000000000000000000007D /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (000000000000000000000070, 000000000000000000000071, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXHeadersBuildPhase section */
+/* Begin PBXShellScriptBuildPhase section */
+		00000000000000000000007E /* Embed CEF Framework */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/zsh;
+			shellScript = "set -eu\nCEF_FRAMEWORK=\"$SRCROOT/Vendor/CEF/current/Release/Chromium Embedded Framework.framework\"\nif [ ! -d \"$CEF_FRAMEWORK\" ]; then\n  echo \"error: CEF framework not found. Run ./scripts/fetch-cef.sh first.\" >&2\n  exit 1\nfi\nDEST=\"$BUILT_PRODUCTS_DIR/$CONTENTS_FOLDER_PATH/Frameworks\"\nDEST_FRAMEWORK=\"$DEST/Chromium Embedded Framework.framework\"\nmkdir -p \"$DEST\"\nrm -rf \"$DEST_FRAMEWORK\"\nmkdir -p \"$DEST_FRAMEWORK/Versions\"\ncp -R \"$CEF_FRAMEWORK\" \"$DEST_FRAMEWORK/Versions/A\"\nln -s \"Versions/A/Chromium Embedded Framework\" \"$DEST_FRAMEWORK/Chromium Embedded Framework\"\nln -s \"Versions/A/Libraries\" \"$DEST_FRAMEWORK/Libraries\"\nln -s \"Versions/A/Resources\" \"$DEST_FRAMEWORK/Resources\"\nln -s \"A\" \"$DEST_FRAMEWORK/Versions/Current\"\ncodesign --force --sign - \"$DEST_FRAMEWORK\"\n";
+		};
+		00000000000000000000007F /* Build CEF Helpers */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/zsh;
+			shellScript = "set -eu\nCEF_ROOT=\"$SRCROOT/Vendor/CEF/current\"\nWRAPPER_DIR=\"$CEF_ROOT/build-wrapper/libcef_dll_wrapper\"\nif [ ! -f \"$WRAPPER_DIR/libcef_dll_wrapper.a\" ]; then\n  echo \"error: libcef_dll_wrapper.a not found. Run ./scripts/fetch-cef.sh first.\" >&2\n  exit 1\nfi\nDEST=\"$BUILT_PRODUCTS_DIR/$CONTENTS_FOLDER_PATH/Frameworks\"\nCEF_DIR=\"$SRCROOT/TreeStreamViewer/Infrastructure/CEF\"\nWORK=\"$(mktemp -d)\"\ntrap 'rm -rf \"$WORK\"' EXIT\nfor SUFFIX in \"\" \" (Alerts)\" \" (GPU)\" \" (Plugin)\" \" (Renderer)\"; do\n  NAME=\"TreeStreamViewer Helper$SUFFIX\"\n  case \"$SUFFIX\" in\n    \"\") BUNDLE_SUFFIX=\"\" ;;\n    \" (Alerts)\") BUNDLE_SUFFIX=\".alerts\" ;;\n    \" (GPU)\") BUNDLE_SUFFIX=\".gpu\" ;;\n    \" (Plugin)\") BUNDLE_SUFFIX=\".plugin\" ;;\n    \" (Renderer)\") BUNDLE_SUFFIX=\".renderer\" ;;\n  esac\n  APP_DIR=\"$DEST/$NAME.app\"\n  rm -rf \"$APP_DIR\"\n  mkdir -p \"$APP_DIR/Contents/MacOS\" \"$APP_DIR/Contents/Frameworks\"\n  clang++ -std=c++20 -fobjc-arc -mmacosx-version-min=14.0 -arch \"$(uname -m)\" \\\n    -I \"$CEF_ROOT\" -I \"$CEF_DIR\" \\\n    \"$CEF_DIR/TSVCefProcessHelperMain.mm\" \"$CEF_DIR/TSVCefBootstrap.mm\" \\\n    -L \"$WRAPPER_DIR\" -lcef_dll_wrapper \\\n    -F \"$DEST\" -framework \"Chromium Embedded Framework\" \\\n    -framework Cocoa -framework AppKit \\\n    -o \"$APP_DIR/Contents/MacOS/$NAME\"\n  cat > \"$APP_DIR/Contents/Info.plist\" <<PLISTEOF\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>CFBundleDevelopmentRegion</key>\n\t<string>en</string>\n\t<key>CFBundleDisplayName</key>\n\t<string>${NAME}</string>\n\t<key>CFBundleExecutable</key>\n\t<string>${NAME}</string>\n\t<key>CFBundleIdentifier</key>\n\t<string>com.treetips.tree-stream-viewer.helper${BUNDLE_SUFFIX}</string>\n\t<key>CFBundleInfoDictionaryVersion</key>\n\t<string>6.0</string>\n\t<key>CFBundleName</key>\n\t<string>${NAME}</string>\n\t<key>CFBundlePackageType</key>\n\t<string>APPL</string>\n\t<key>CFBundleSignature</key>\n\t<string>????</string>\n\t<key>CFBundleVersion</key>\n\t<string>${MARKETING_VERSION}</string>\n\t<key>CFBundleShortVersionString</key>\n\t<string>${MARKETING_VERSION}</string>\n\t<key>LSEnvironment</key>\n\t<dict>\n\t\t<key>MallocNanoZone</key>\n\t\t<string>0</string>\n\t</dict>\n\t<key>LSFileQuarantineEnabled</key>\n\t<true/>\n\t<key>LSMinimumSystemVersion</key>\n\t<string>14.0</string>\n\t<key>LSUIElement</key>\n\t<string>1</string>\n\t<key>NSSupportsAutomaticGraphicsSwitching</key>\n\t<true/>\n</dict>\n</plist>\nPLISTEOF\n  ln -s \"../../../Chromium Embedded Framework.framework\" \"$APP_DIR/Contents/Frameworks/Chromium Embedded Framework.framework\"\n  codesign --force --sign - \"$APP_DIR/Contents/MacOS/$NAME\"\ndone\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 /* Begin PBXNativeTarget section */
 		000000000000000000000033 /* TreeStreamViewer */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 000000000000000000000046;
-			buildPhases = (00000000000000000000003F, 000000000000000000000040, 000000000000000000000041, );
+			buildPhases = (00000000000000000000007D, 00000000000000000000003F, 000000000000000000000040, 000000000000000000000041, 00000000000000000000007E, 00000000000000000000007F, );
 			buildRules = ();
 			dependencies = ();
 			name = TreeStreamViewer;
@@ -223,7 +273,7 @@
 		00000000000000000000003F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (000000000000000000000002, 000000000000000000000004, 000000000000000000000006, 000000000000000000000008, 00000000000000000000000A, 00000000000000000000000C, 00000000000000000000000E, 000000000000000000000010, 000000000000000000000012, 000000000000000000000014, 000000000000000000000016, 000000000000000000000018, 00000000000000000000001A, 00000000000000000000001C, 00000000000000000000001E, 000000000000000000000020, 000000000000000000000022, 000000000000000000000024, 000000000000000000000053, 000000000000000000000055, 000000000000000000000057, 000000000000000000000059, 00000000000000000000005B, 00000000000000000000005D, 000000000000000000000063, 000000000000000000000065, );
+			files = (000000000000000000000002, 000000000000000000000004, 000000000000000000000006, 000000000000000000000008, 00000000000000000000000A, 00000000000000000000000C, 00000000000000000000000E, 000000000000000000000010, 000000000000000000000012, 000000000000000000000014, 000000000000000000000016, 000000000000000000000018, 00000000000000000000001A, 00000000000000000000001C, 00000000000000000000001E, 000000000000000000000020, 000000000000000000000022, 000000000000000000000024, 000000000000000000000072, 000000000000000000000073, 00000000000000000000007C, 000000000000000000000053, 000000000000000000000055, 000000000000000000000057, 000000000000000000000059, 00000000000000000000005B, 00000000000000000000005D, 000000000000000000000063, 000000000000000000000065, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		000000000000000000000042 /* Sources */ = {
@@ -247,7 +297,7 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ENABLE_MODULES = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
@@ -270,7 +320,7 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ENABLE_MODULES = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
@@ -303,7 +353,14 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright @2026 treetips";
-				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				INFOPLIST_KEY_NSPrincipalClass = TSVCefApplication;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "YouTubeのログインでセキュリティキー（Bluetooth）を利用する場合に使用します。";
+				INFOPLIST_KEY_NSBluetoothPeripheralUsageDescription = "YouTubeのログインでセキュリティキー（Bluetooth）を利用する場合に使用します。";
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				SWIFT_OBJC_BRIDGING_HEADER = "TreeStreamViewer/App/TSVCef-Bridging-Header.h";
+				HEADER_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/Vendor/CEF/current");
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/Vendor/CEF/current/Release");
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/Vendor/CEF/current/build-wrapper/libcef_dll_wrapper");
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.treetips.tree-stream-viewer;
@@ -331,9 +388,17 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright @2026 treetips";
-				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				INFOPLIST_KEY_NSPrincipalClass = TSVCefApplication;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "YouTubeのログインでセキュリティキー（Bluetooth）を利用する場合に使用します。";
+				INFOPLIST_KEY_NSBluetoothPeripheralUsageDescription = "YouTubeのログインでセキュリティキー（Bluetooth）を利用する場合に使用します。";
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				SWIFT_OBJC_BRIDGING_HEADER = "TreeStreamViewer/App/TSVCef-Bridging-Header.h";
+				HEADER_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/Vendor/CEF/current");
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/Vendor/CEF/current/Release");
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/Vendor/CEF/current/build-wrapper/libcef_dll_wrapper");
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
 				MARKETING_VERSION = 0.1.0;
+				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.treetips.tree-stream-viewer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
