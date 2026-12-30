@@ -141,6 +141,7 @@ struct TSVImpl {
   __strong NSString *pendingURL;
   __strong NSArray<NSString *> *pendingSources;
   BOOL didExecuteLateScripts;
+  __strong id mouseMonitor;
   __strong NSArray<NSNumber *> *pendingFlags;
   BOOL hasPendingScripts = NO;
 };
@@ -432,6 +433,24 @@ class TSVClient : public CefClient,
     _impl->pending = [NSMutableDictionary dictionary];
     self.delegate = delegate;
     self.wantsLayer = YES;
+    // ペイン内クリックで選択状態にする。ページ側スクリプト（__tsv_activated）だけに頼ると、
+    // スクリプト未注入の復元ページ等でクリックが届かず選択できないため、ネイティブでも検出する。
+    __weak TSVCefBrowserView *weakSelf = self;
+    _impl->mouseMonitor = [NSEvent
+        addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown |
+                                           NSEventMaskOtherMouseDown
+                                     handler:^NSEvent *(NSEvent *event) {
+                                       TSVCefBrowserView *selfView = weakSelf;
+                                       if (selfView && event.window == selfView.window &&
+                                           !selfView.isHiddenOrHasHiddenAncestor) {
+                                         NSPoint pointInView =
+                                             [selfView convertPoint:event.locationInWindow fromView:nil];
+                                         if (NSPointInRect(pointInView, selfView.bounds)) {
+                                           [selfView.delegate cefViewDidActivate:selfView];
+                                         }
+                                       }
+                                       return event;
+                                     }];
     // 生成はウィンドウに入りサイズが決まってから行う（[[tsv_ensureBrowserCreated]] 参照）。
   }
   return self;
@@ -469,6 +488,10 @@ class TSVClient : public CefClient,
 }
 
 - (void)dealloc {
+  if (_impl && _impl->mouseMonitor) {
+    [NSEvent removeMonitor:_impl->mouseMonitor];
+    _impl->mouseMonitor = nil;
+  }
   BOOL wasRetained = [TSVRetainedClosingViews() containsObject:self];
   [self closeBrowser];
   if (!wasRetained && [TSVRetainedClosingViews() containsObject:self]) {
@@ -577,6 +600,10 @@ class TSVClient : public CefClient,
     return;
   }
   _impl->closed = YES;
+  if (_impl->mouseMonitor) {
+    [NSEvent removeMonitor:_impl->mouseMonitor];
+    _impl->mouseMonitor = nil;
+  }
   if (_impl->browser || _impl->creationRequested) {
     [TSVRetainedClosingViews() addObject:self];
   }

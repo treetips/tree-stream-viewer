@@ -257,6 +257,10 @@ public struct CefPaneView: NSViewRepresentable {
         }
 
         /// メモリ圧迫やクラッシュでレンダラープロセスが終了したとき、そのまま無音・再生不可のままにせず再読込する。
+        public func cefViewDidActivate(_ view: NSView) {
+            pane?.onActivate?()
+        }
+
         public func cefViewDidTerminateRenderProcess(_ view: NSView) {
             let now = Date()
             processTerminationReloadDates = processTerminationReloadDates.filter { now.timeIntervalSince($0) < 300 }
