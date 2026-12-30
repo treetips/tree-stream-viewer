@@ -18,6 +18,7 @@
 #include "include/cef_request.h"
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
+#include "include/cef_command_ids.h"
 #include "include/cef_context_menu_handler.h"
 #include "include/cef_devtools_message_observer.h"
 #include "include/cef_menu_model.h"
@@ -141,6 +142,8 @@ struct TSVImpl {
   __strong NSArray<NSNumber *> *pendingFlags;
   BOOL hasPendingScripts = NO;
 };
+
+constexpr int kOpenLinkInNewTabCommandId = MENU_ID_USER_FIRST;
 
 class TSVClient : public CefClient,
                   public CefLifeSpanHandler,
@@ -315,11 +318,37 @@ class TSVClient : public CefClient,
     return true;
   }
 
+  bool OnContextMenuCommand(CefRefPtr<CefBrowser> /*browser*/,
+                            CefRefPtr<CefFrame> /*frame*/,
+                            CefRefPtr<CefContextMenuParams> params,
+                            int command_id,
+                            EventFlags /*event_flags*/) override {
+    if (command_id == kOpenLinkInNewTabCommandId && view_) {
+      [view_.delegate cefView:view_ requestedNewTabForURL:TSVNSString(params->GetLinkUrl())];
+      return true;
+    }
+    return false;
+  }
+
   // CefContextMenuHandler
   void OnBeforeContextMenu(CefRefPtr<CefBrowser> /*browser*/,
                            CefRefPtr<CefFrame> /*frame*/,
-                           CefRefPtr<CefContextMenuParams> /*params*/,
+                           CefRefPtr<CefContextMenuParams> params,
                            CefRefPtr<CefMenuModel> model) override {
+    // リンク上では「新しいタブで開く」を保証する（既定メニューに無い場合は先頭に追加する）。
+    if (TSVIsAllowedURL(params->GetLinkUrl().ToString())) {
+      bool hasOpenNewTab = false;
+      for (size_t i = 0; i < model->GetCount(); ++i) {
+        if (model->GetCommandIdAt(i) == IDC_CONTENT_CONTEXT_OPENLINKNEWTAB) {
+          hasOpenNewTab = true;
+          break;
+        }
+      }
+      if (!hasOpenNewTab) {
+        // 英語ラベルで挿入し、後段の統一ローカライズ処理に翻訳を委ねる。
+        model->InsertItemAt(0, kOpenLinkInNewTabCommandId, CefString("Open link in new tab"));
+      }
+    }
     if (!view_ || ![view_.delegate respondsToSelector:@selector(cefView:localizedContextMenuLabels:)]) {
       return;
     }
