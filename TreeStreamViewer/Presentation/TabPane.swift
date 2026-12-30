@@ -3,7 +3,6 @@
 import AppKit
 import Combine
 import Foundation
-import WebKit
 
 /// 購読フィードから配信候補を取得できなかった理由。
 nonisolated public enum YouTubeStreamsFetchError: Error, Equatable, Sendable {
@@ -67,7 +66,7 @@ public final class TabPane: ObservableObject, Identifiable {
     public var onCurrentURLChanged: ((String) -> Void)?
 
     /// 生成済みのネイティブビュー。SwiftUI が一時的に破棄しても再生成せず再利用するため強く保持する。
-    public private(set) var webView: WKWebView?
+    public private(set) var browserView: TSVCefBrowserView?
     var pendingNavigationURL: String?
     /// 非表示などの理由で再生を保留しているか。読み込み完了時にも適用する。
     public private(set) var isPlaybackSuspended: Bool = false
@@ -81,38 +80,31 @@ public final class TabPane: ObservableObject, Identifiable {
         self.title = initialURL
     }
 
-    func attach(webView: WKWebView) {
-        self.webView = webView
-        installUserContentScripts(on: webView)
+    func attach(browserView: TSVCefBrowserView) {
+        self.browserView = browserView
+        updateDocumentStartScripts()
     }
 
-    /// ドキュメント開始時に注入するスクリプト群を現在の状態で張り直す。
-    private func installUserContentScripts(on webView: WKWebView) {
-        let controller = webView.configuration.userContentController
-        controller.removeAllUserScripts()
-        controller.addUserScript(WKUserScript(
-            source: WebViewScripts.uiScript,
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: false))
-        controller.addUserScript(WKUserScript(
-            source: WebViewScripts.mediaPolicyScript(
-                paneMuted: isMuted,
-                hoverVideo: hoverPreviewEnabled,
-                hoverAudio: hoverPreviewAudioEnabled),
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: false))
-        controller.addUserScript(WKUserScript(
-            source: WebViewScripts.mediaGateScript,
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: true))
-        controller.addUserScript(WKUserScript(
-            source: WebViewScripts.playbackMaintenanceScript,
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: true))
-        controller.addUserScript(WKUserScript(
-            source: WebViewScripts.userCSSScript(styles: userCSSStyles),
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: true))
+    /// ビューを閉じた後に保持を解く。
+    func clearBrowserView() {
+        browserView = nil
+    }
+
+    /// ドキュメント開始時に注入するスクリプト群を現在の状態でレンダラへ送る。
+    private func updateDocumentStartScripts() {
+        guard let browserView else { return }
+        browserView.updateDocumentStartScripts(
+            [
+                PaneScripts.uiScript,
+                PaneScripts.mediaPolicyScript(
+                    paneMuted: isMuted,
+                    hoverVideo: hoverPreviewEnabled,
+                    hoverAudio: hoverPreviewAudioEnabled),
+                PaneScripts.mediaGateScript,
+                PaneScripts.playbackMaintenanceScript,
+                PaneScripts.userCSSScript(styles: userCSSStyles),
+            ],
+            mainFrameOnly: [false, false, true, true, true])
     }
 
     func updateTitle(_ value: String) {
@@ -141,10 +133,10 @@ public final class TabPane: ObservableObject, Identifiable {
 
     public func navigate(to url: String) {
         updateCurrentURL(url)
-        if let webView {
+        if let browserView {
             // 表示中ならそのまま読み込む。保留にすると次回 updateNSView で二重に読み込まれる。
             pendingNavigationURL = nil
-            webView.load(URLRequest(url: URL(string: url)!))
+            browserView.loadURLString(url)
         } else {
             pendingNavigationURL = url
         }
@@ -166,7 +158,7 @@ public final class TabPane: ObservableObject, Identifiable {
         findQuery = ""
         findMatchCount = 0
         findCurrentMatch = 0
-        webView?.evaluateJavaScript(WebViewScripts.clearFindScript, completionHandler: nil)
+        browserView?.executeJavaScript(PaneScripts.clearFindScript)
         focusSurface()
     }
 
@@ -178,7 +170,7 @@ public final class TabPane: ObservableObject, Identifiable {
         if query.isEmpty {
             findMatchCount = 0
             findCurrentMatch = 0
-            webView?.evaluateJavaScript(WebViewScripts.clearFindScript, completionHandler: nil)
+            browserView?.executeJavaScript(PaneScripts.clearFindScript)
             return
         }
         findDebounceTask = Task { [weak self] in
@@ -197,16 +189,16 @@ public final class TabPane: ObservableObject, Identifiable {
     }
 
     private func performFind(backwards: Bool, reset: Bool) {
-        guard let webView else { return }
+        guard let browserView else { return }
         if findQuery.isEmpty {
             findMatchCount = 0
             findCurrentMatch = 0
-            webView.evaluateJavaScript(WebViewScripts.clearFindScript, completionHandler: nil)
+            browserView.executeJavaScript(PaneScripts.clearFindScript)
             return
         }
         let query = findQuery
-        let script = WebViewScripts.findScript(query: query, backwards: backwards, reset: reset)
-        webView.evaluateJavaScript(script) { [weak self] result, _ in
+        let script = PaneScripts.findScript(query: query, backwards: backwards, reset: reset)
+        browserView.evaluateJavaScript(script) { [weak self] result in
             Task { @MainActor [weak self] in
                 guard let self, let dict = result as? [String: Any] else { return }
                 // 入力中に古い結果が届いた場合は無視する。
@@ -222,11 +214,11 @@ public final class TabPane: ObservableObject, Identifiable {
     /// YouTube配信の開始時刻（配信予定または配信中の開始時刻）をページ内データから取得する。
     /// 取得できないページや別動画の応答しか得られない場合は nil。
     public func scheduledStartTime() async -> Date? {
-        guard let webView else { return nil }
-        // SPA遷移では currentURL が更新されないため、WebViewの現在URLを優先する。
-        let expectedVideoID = youtubeVideoID(from: webView.url?.absoluteString ?? currentURL)
+        guard let browserView else { return nil }
+        // SPA遷移では currentURL が更新されないため、ブラウザの現在URLを優先する。
+        let expectedVideoID = youtubeVideoID(from: browserView.currentURLString.isEmpty ? currentURL : browserView.currentURLString)
         let extracted: (videoID: String?, locationVideoID: String?, startTimestamp: String?, epoch: Double?) = await withCheckedContinuation { (continuation: CheckedContinuation<(videoID: String?, locationVideoID: String?, startTimestamp: String?, epoch: Double?), Never>) in
-            webView.evaluateJavaScript(WebViewScripts.scheduledStartScript) { value, _ in
+            browserView.evaluateJavaScript(PaneScripts.scheduledStartScript) { value in
                 let dict = value as? [String: Any]
                 continuation.resume(returning: (
                     videoID: dict?["videoId"] as? String,
@@ -245,39 +237,29 @@ public final class TabPane: ObservableObject, Identifiable {
     /// ログイン中のYouTubeセッションで購読フィードからライブ配信と配信予定を取得する。
     /// 画面のHTMLではなくYouTubeのJSONを読むため、ページの見た目が変わっても影響を受けにくい。
     public func fetchYouTubeSubscriptionStreams() async -> Result<[YouTubeStreamCandidate], YouTubeStreamsFetchError> {
-        guard let webView else { return .failure(.unavailable) }
+        guard let browserView else { return .failure(.unavailable) }
         let outcome: (streams: [YouTubeStreamCandidate], errorCode: String?) = await withCheckedContinuation { continuation in
-            webView.callAsyncJavaScript(
-                WebViewScripts.youtubeSubscriptionStreamsScript,
-                arguments: [:],
-                in: nil,
-                in: .page
-            ) { result in
-                switch result {
-                case .failure:
+            browserView.evaluateAsyncJavaScript(PaneScripts.youtubeSubscriptionStreamsScript) { value in
+                guard let dict = value as? [String: Any] else {
                     continuation.resume(returning: ([], "requestFailed"))
-                case let .success(value):
-                    guard let dict = value as? [String: Any] else {
-                        continuation.resume(returning: ([], "requestFailed"))
-                        return
-                    }
-                    if let errorCode = dict["error"] as? String {
-                        continuation.resume(returning: ([], errorCode))
-                        return
-                    }
-                    let rawStreams = dict["streams"] as? [[String: Any]] ?? []
-                    let streams = rawStreams.compactMap { item -> YouTubeStreamCandidate? in
-                        guard let videoID = item["videoId"] as? String, !videoID.isEmpty else { return nil }
-                        let title = item["title"] as? String ?? videoID
-                        let channelName = item["channelName"] as? String
-                        let isLive = (item["isLive"] as? NSNumber)?.boolValue ?? false
-                        let startEpoch = (item["startEpoch"] as? NSNumber)?.doubleValue
-                        let startTimestamp = item["startTimestamp"] as? String
-                        return YouTubeStreamCandidate(videoID: videoID, title: title, channelName: channelName,
-                                                      isLive: isLive, startEpoch: startEpoch, startTimestamp: startTimestamp)
-                    }
-                    continuation.resume(returning: (streams, nil))
+                    return
                 }
+                if let errorCode = dict["error"] as? String {
+                    continuation.resume(returning: ([], errorCode))
+                    return
+                }
+                let rawStreams = dict["streams"] as? [[String: Any]] ?? []
+                let streams = rawStreams.compactMap { item -> YouTubeStreamCandidate? in
+                    guard let videoID = item["videoId"] as? String, !videoID.isEmpty else { return nil }
+                    let title = item["title"] as? String ?? videoID
+                    let channelName = item["channelName"] as? String
+                    let isLive = (item["isLive"] as? NSNumber)?.boolValue ?? false
+                    let startEpoch = (item["startEpoch"] as? NSNumber)?.doubleValue
+                    let startTimestamp = item["startTimestamp"] as? String
+                    return YouTubeStreamCandidate(videoID: videoID, title: title, channelName: channelName,
+                                                  isLive: isLive, startEpoch: startEpoch, startTimestamp: startTimestamp)
+                }
+                continuation.resume(returning: (streams, nil))
             }
         }
         if let errorCode = outcome.errorCode {
@@ -293,22 +275,21 @@ public final class TabPane: ObservableObject, Identifiable {
     /// 高評価または低評価を自動で押す。既にどちらか押されていれば何もしない。
     @discardableResult
     public func clickAutoRating(like: Bool) async -> Bool {
-        guard let webView,
-              youtubeVideoID(from: webView.url?.absoluteString ?? currentURL) != nil else { return false }
+        guard let browserView,
+              youtubeVideoID(from: browserView.currentURLString.isEmpty ? currentURL : browserView.currentURLString) != nil else { return false }
         return await withCheckedContinuation { continuation in
-            webView.evaluateJavaScript(WebViewScripts.autoRatingScript(like: like)) { value, _ in
+            browserView.evaluateJavaScript(PaneScripts.autoRatingScript(like: like)) { value in
                 continuation.resume(returning: (value as? NSNumber)?.boolValue ?? (value as? Bool) ?? false)
             }
         }
     }
 
-    public func goBack() { _ = webView?.goBack() }
-    public func goForward() { _ = webView?.goForward() }
-    public func reload() { _ = webView?.reload() }
+    public func goBack() { browserView?.goBack() }
+    public func goForward() { browserView?.goForward() }
+    public func reload() { browserView?.reload() }
 
     public func focusSurface() {
-        guard let webView, let window = webView.window else { return }
-        window.makeFirstResponder(webView)
+        browserView?.focusHostView()
     }
 
     /// タブを閉じる前に音声を止める。
@@ -317,40 +298,44 @@ public final class TabPane: ObservableObject, Identifiable {
         PaneLoadGate.shared.cancel(id: id)
         isMuted = true
         applyMuted()
-        webView?.stopLoading()
+        browserView?.stopLoading()
+        browserView?.closeBrowser()
+        clearBrowserView()
     }
 
     /// メディア初期化の許可をページへ伝える。保留されていた最初のバッファ追加が再開される。
     public func grantMediaAppend() {
-        webView?.evaluateJavaScript("window.__tsvGrantMediaAppend && window.__tsvGrantMediaAppend()", completionHandler: nil)
+        browserView?.executeJavaScript("window.__tsvGrantMediaAppend && window.__tsvGrantMediaAppend()")
     }
 
     /// 非表示化などで画面から外れた際に、再生中のホバープレビューだけを停止する。
     public func stopHoverPreview() {
-        webView?.evaluateJavaScript(WebViewScripts.stopHoverPreviewScript, completionHandler: nil)
+        browserView?.executeJavaScript(PaneScripts.stopHoverPreviewScript)
     }
 
     private func applyMuted() {
-        guard let webView else { return }
+        guard let browserView else { return }
         // 次回の読み込みでも現在のミュート方針が注入されるようスクリプトを更新する。
-        installUserContentScripts(on: webView)
-        evaluateMediaPolicy(on: webView)
+        browserView.setAudioMuted(isMuted)
+        updateDocumentStartScripts()
+        evaluateMediaPolicy(on: browserView)
     }
 
-    private func evaluateMediaPolicy(on webView: WKWebView) {
-        let script = WebViewScripts.mediaPolicyScript(
+    private func evaluateMediaPolicy(on browserView: TSVCefBrowserView) {
+        let script = PaneScripts.mediaPolicyScript(
             paneMuted: isMuted,
             hoverVideo: hoverPreviewEnabled,
             hoverAudio: hoverPreviewAudioEnabled)
-        webView.evaluateJavaScript(script, completionHandler: nil)
+        browserView.executeJavaScript(script)
     }
 
     func applyMutedOnLoad() {
-        guard let webView else { return }
-        evaluateMediaPolicy(on: webView)
-        evaluateUserCSS(on: webView)
+        guard let browserView else { return }
+        browserView.setAudioMuted(isMuted)
+        evaluateMediaPolicy(on: browserView)
+        evaluateUserCSS(on: browserView)
         if isPlaybackSuspended {
-            webView.evaluateJavaScript(WebViewScripts.playbackSuspensionScript(suspended: true), completionHandler: nil)
+            browserView.executeJavaScript(PaneScripts.playbackSuspensionScript(suspended: true))
         }
         if isFindBarVisible, !findQuery.isEmpty {
             performFind(backwards: false, reset: true)
@@ -361,24 +346,24 @@ public final class TabPane: ObservableObject, Identifiable {
     public func setPlaybackSuspended(_ suspended: Bool) {
         guard isPlaybackSuspended != suspended else { return }
         isPlaybackSuspended = suspended
-        webView?.evaluateJavaScript(WebViewScripts.playbackSuspensionScript(suspended: suspended), completionHandler: nil)
+        browserView?.executeJavaScript(PaneScripts.playbackSuspensionScript(suspended: suspended))
     }
 
     /// 非アクティブなタイルの動画プレーヤー外アニメーションを止めるかどうかを適用する。
     public func applyInactiveTileAnimationPause(_ paused: Bool) {
-        webView?.evaluateJavaScript(WebViewScripts.tileAnimationPauseScript(paused: paused), completionHandler: nil)
+        browserView?.executeJavaScript(PaneScripts.tileAnimationPauseScript(paused: paused))
     }
 
     /// 現在のユーザーCSSをページへ再適用する。
     public func applyUserCSS() {
-        guard let webView else { return }
+        guard let browserView else { return }
         // 次回の読み込みでも現在のスタイルが注入されるようスクリプトを更新する。
-        installUserContentScripts(on: webView)
-        evaluateUserCSS(on: webView)
+        updateDocumentStartScripts()
+        evaluateUserCSS(on: browserView)
     }
 
-    private func evaluateUserCSS(on webView: WKWebView) {
-        let script = WebViewScripts.userCSSScript(styles: userCSSStyles)
-        webView.evaluateJavaScript(script, completionHandler: nil)
+    private func evaluateUserCSS(on browserView: TSVCefBrowserView) {
+        let script = PaneScripts.userCSSScript(styles: userCSSStyles)
+        browserView.executeJavaScript(script)
     }
 }

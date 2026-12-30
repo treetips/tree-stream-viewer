@@ -65,7 +65,7 @@ final class MediaPolicyTests: XCTestCase {
     }
 
     private func applyPolicy(paneMuted: Bool, hoverVideo: Bool, hoverAudio: Bool, in context: JSContext) throws {
-        let script = WebViewScripts.mediaPolicyScript(
+        let script = PaneScripts.mediaPolicyScript(
             paneMuted: paneMuted, hoverVideo: hoverVideo, hoverAudio: hoverAudio)
         try evaluate(script, in: context)
     }
@@ -189,7 +189,7 @@ final class MediaPolicyTests: XCTestCase {
           return [];
         };
         """, in: context)
-        try evaluate(WebViewScripts.stopHoverPreviewScript, in: context)
+        try evaluate(PaneScripts.stopHoverPreviewScript, in: context)
 
         let mainPaused = try evaluate("__elements['main'].paused || __elements['main'].pauseCount > 0", in: context).toBool()
         let previewStopped = try evaluate("__elements['preview'].paused && __elements['preview'].pauseCount === 1", in: context).toBool()
@@ -256,7 +256,7 @@ final class MediaPolicyTests: XCTestCase {
     private func makeMaintenanceContext() throws -> JSContext {
         let context = JSContext()!
         try evaluate(maintenancePrelude, in: context)
-        try evaluate(WebViewScripts.playbackMaintenanceScript, in: context)
+        try evaluate(PaneScripts.playbackMaintenanceScript, in: context)
         return context
     }
 
@@ -277,7 +277,7 @@ final class MediaPolicyTests: XCTestCase {
         XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 1)
 
         // 二重注入してもタイマーは増えないこと。
-        try evaluate(WebViewScripts.playbackMaintenanceScript, in: context)
+        try evaluate(PaneScripts.playbackMaintenanceScript, in: context)
         XCTAssertEqual(try evaluate("__intervals.length", in: context).toInt32(), 1)
     }
 
@@ -290,7 +290,7 @@ final class MediaPolicyTests: XCTestCase {
         var tick = __intervals.filter(function(i){return i.ms===5000;})[0].fn;
         for (var i = 0; i < 12; i++) { tick(); }
         """, in: context)
-        XCTAssertEqual(try evaluate("__messages.join(',')", in: context).toString(), WebViewScripts.playbackStalledMessage)
+        XCTAssertEqual(try evaluate("__messages.join(',')", in: context).toString(), PaneScripts.playbackStalledMessage)
 
         // クールダウン中の連続停滞では再度通知せず、進行が戻れば停滞タイマーをリセットする。
         try evaluate("""
@@ -337,13 +337,13 @@ final class MediaPolicyTests: XCTestCase {
         __videos = [mainA, mainB, preview];
         """, in: context)
 
-        try evaluate(WebViewScripts.playbackSuspensionScript(suspended: true), in: context)
-        try evaluate(WebViewScripts.playbackSuspensionScript(suspended: true), in: context)
+        try evaluate(PaneScripts.playbackSuspensionScript(suspended: true), in: context)
+        try evaluate(PaneScripts.playbackSuspensionScript(suspended: true), in: context)
         XCTAssertEqual(try evaluate("mainA.paused", in: context).toBool(), true)
         XCTAssertEqual(try evaluate("mainA.pauseCount", in: context).toInt32(), 1)
         XCTAssertEqual(try evaluate("preview.paused", in: context).toBool(), false)
 
-        try evaluate(WebViewScripts.playbackSuspensionScript(suspended: false), in: context)
+        try evaluate(PaneScripts.playbackSuspensionScript(suspended: false), in: context)
         XCTAssertEqual(try evaluate("mainA.paused", in: context).toBool(), false)
         XCTAssertEqual(try evaluate("mainA.playCount", in: context).toInt32(), 1)
         // 元から停止していた動画は自動再生しない。
@@ -368,12 +368,12 @@ final class MediaPolicyTests: XCTestCase {
         };
         """, in: context)
 
-        try evaluate(WebViewScripts.tileAnimationPauseScript(paused: true), in: context)
+        try evaluate(PaneScripts.tileAnimationPauseScript(paused: true), in: context)
         let css = try evaluate("__styles['__tsvInactiveTileStyle'].textContent", in: context).toString() ?? ""
         XCTAssertTrue(css.contains("animation-play-state: paused"))
         XCTAssertFalse(css.contains("display"))
 
-        try evaluate(WebViewScripts.tileAnimationPauseScript(paused: false), in: context)
+        try evaluate(PaneScripts.tileAnimationPauseScript(paused: false), in: context)
         XCTAssertEqual(try evaluate("Object.keys(__styles).length", in: context).toInt32(), 0)
     }
 
@@ -411,13 +411,13 @@ final class MediaPolicyTests: XCTestCase {
 
         let s1 = UserCSSStyle(name: "a", urlRegex: "youtube", css: "body{color:red}")
         let s2 = UserCSSStyle(id: s1.id, name: "a", urlRegex: "youtube", css: "body{color:blue}")
-        try evaluate(WebViewScripts.userCSSScript(styles: [s1]), in: context)
+        try evaluate(PaneScripts.userCSSScript(styles: [s1]), in: context)
         XCTAssertEqual(try evaluate("__appendCount", in: context).toInt32(), 1)
         try evaluate("__tick();", in: context)
         XCTAssertEqual(try evaluate("__appendCount", in: context).toInt32(), 1)
 
         // 同じドキュメントで内容を変更して再評価した後、interval を回しても再適用が繰り返されないこと。
-        try evaluate(WebViewScripts.userCSSScript(styles: [s2]), in: context)
+        try evaluate(PaneScripts.userCSSScript(styles: [s2]), in: context)
         XCTAssertEqual(try evaluate("__appendCount", in: context).toInt32(), 1)
         try evaluate("__tick(); __tick();", in: context)
         XCTAssertEqual(try evaluate("__appendCount", in: context).toInt32(), 1)
@@ -425,30 +425,21 @@ final class MediaPolicyTests: XCTestCase {
     }
 
     func testAdBlockRulesExcludeMainFrameAndCompileSuccessfully() throws {
-        let data = try XCTUnwrap(AdBlockContentRules.encodedJSON.data(using: .utf8))
-        let rules = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
-        XCTAssertFalse(rules.isEmpty)
-        for rule in rules {
-            let trigger = try XCTUnwrap(rule["trigger"] as? [String: Any])
-            let resourceTypes = try XCTUnwrap(trigger["resource-type"] as? [String])
-            let loadTypes = try XCTUnwrap(trigger["load-type"] as? [String])
-            XCTAssertEqual(loadTypes, ["third-party"], "サードパーティの要求だけを対象にすること")
-            XCTAssertFalse(resourceTypes.contains("document"), "メインフレームを遮断しないこと")
-            XCTAssertFalse(resourceTypes.contains("popup"), "ポップアップを遮断しないこと")
-            let filter = try XCTUnwrap(trigger["url-filter"] as? String)
-            XCTAssertFalse(filter.contains("googlevideo.com"), "映像・音声CDNを対象外にすること")
+        // CEF 側はサードパーティのサブリソース要求に限ってパターンを評価する（メイン・ポップアップは対象外）。
+        let patterns = AdBlockRules.urlPatterns
+        XCTAssertFalse(patterns.isEmpty)
+        for pattern in patterns {
+            XCTAssertNotNil(try NSRegularExpression(pattern: pattern), "正規表現としてコンパイルできること: \(pattern)")
+            XCTAssertFalse(pattern.contains("googlevideo.com"), "映像・音声CDNを対象外にすること")
         }
-
-        let store = try XCTUnwrap(WKContentRuleListStore.default())
-        let expectation = expectation(description: "compile content rule list")
-        store.compileContentRuleList(
-            forIdentifier: "test-" + AdBlockContentRules.identifier,
-            encodedContentRuleList: AdBlockContentRules.encodedJSON
-        ) { list, error in
-            XCTAssertNil(error)
-            XCTAssertNotNil(list)
-            expectation.fulfill()
+        let regexes = try patterns.map { try NSRegularExpression(pattern: $0) }
+        let isBlocked: (String) -> Bool = { url in
+            regexes.contains { !$0.matches(in: url, range: NSRange(url.startIndex..., in: url)).isEmpty }
         }
-        wait(for: [expectation], timeout: 15)
+        XCTAssertTrue(isBlocked("https://ad.doubleclick.net/instream/ad.js"))
+        XCTAssertTrue(isBlocked("https://www.googlesyndication.com/ads.txt"))
+        XCTAssertTrue(isBlocked("https://adservice.google.co.jp/gpt.js"))
+        XCTAssertFalse(isBlocked("https://rr1---sn-example.googlevideo.com/videoplayback"))
+        XCTAssertFalse(isBlocked("https://www.youtube.com/watch?v=abc"))
     }
 }

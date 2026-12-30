@@ -1,8 +1,7 @@
-// macOS の WebView 編集操作・コンテキストメニュー日本語化・ウィンドウドラッグ。
+// macOS のブラウザ編集操作・コンテキストメニュー日本語化・ウィンドウドラッグ。
 
 import AppKit
 import Foundation
-import WebKit
 import SwiftUI
 
 /// WebView にフォーカスがあるとき、標準の編集ショートカット（コピー等）を実行する。
@@ -25,18 +24,29 @@ nonisolated public enum WebEditingShortcut {
     public static func forwardIfWebViewFocused(characters: String, alt: Bool, shift: Bool) -> Bool {
         guard let action = action(characters: characters, alt: alt, shift: shift) else { return false }
         guard let window = NSApp.keyWindow, let responder = window.firstResponder else { return false }
-        guard responderChainContainsWebView(responder) else { return false }
+        guard cefBrowserView(for: responder) != nil else { return false }
         return NSApp.sendAction(action, to: nil, from: nil)
     }
 
     @MainActor
-    static func responderChainContainsWebView(_ responder: NSResponder) -> Bool {
+    static func cefBrowserView(for responder: NSResponder) -> TSVCefBrowserView? {
         var current: NSResponder? = responder
         while let candidate = current {
-            if candidate is WKWebView { return true }
+            var view = candidate as? NSView
+            while let candidateView = view {
+                if let browserView = candidateView as? TSVCefBrowserView {
+                    return browserView
+                }
+                view = candidateView.superview
+            }
             current = candidate.nextResponder
         }
-        return false
+        return nil
+    }
+
+    @MainActor
+    static func responderChainContainsBrowserView(_ responder: NSResponder) -> Bool {
+        cefBrowserView(for: responder) != nil
     }
 }
 
@@ -146,36 +156,11 @@ public final class ShortcutMonitor {
     }
 }
 
-/// WKWebView のコンテキストメニューの表示文言を日本語へ置き換える。
-/// 公開 API がないため、AppKit の willOpenMenu:withEvent: を差し替える（アクションは変更しない）。
+/// CEF のコンテキストメニューの表示文言を日本語へ置き換える（文言の対応表のみを持つ）。
 public enum ContextMenuLocalizer {
     private static let stateLock = NSLock()
     nonisolated(unsafe) private static var installed = false
     nonisolated(unsafe) private static var storedLanguage: AppLanguage = .japanese
-
-    public static func install() {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        guard !installed else { return }
-        installed = true
-        guard let original = class_getInstanceMethod(WKWebView.self, NSSelectorFromString("willOpenMenu:withEvent:")),
-              let replacement = class_getInstanceMethod(WKWebView.self, NSSelectorFromString("tsv_willOpenMenu:withEvent:")) else {
-            return
-        }
-        // 両 selector の実装を入れ替え、tsv_ 側から元の実装を呼べるようにする。
-        method_exchangeImplementations(original, replacement)
-    }
-
-    public static func localize(menu: NSMenu) {
-        for item in menu.items {
-            if let localized = localizedTitle(item.title, action: item.action) {
-                item.title = localized
-            }
-            if let submenu = item.submenu {
-                localize(menu: submenu)
-            }
-        }
-    }
 
     /// 表示言語。ViewModelが設定変更時に伝える（既定は日本語で、テストの前提を安定させる）。
     public static var language: AppLanguage {
@@ -233,6 +218,14 @@ public enum ContextMenuLocalizer {
         ("Download Media", "動画を保存", "動画を保存", "Download Media"),
         ("Add to Reading List", "リーディングリストに追加", "リーディングリストに追加", "Add to Reading List"),
         ("Reload", "再読み込み", "再読み込み", "Reload"),
+        ("Copy image", "コピー", "コピー", "Copy Image"),
+        ("Copy link address", "リンクのアドレスをコピー", "リンクのアドレスをコピー", "Copy Link Address"),
+        ("Open link in new tab", "新しいタブでリンクを開く", "新しいタブでリンクを開く", "Open Link in New Tab"),
+        ("Open link in new window", "新しいウィンドウでリンクを開く", "新しいウィンドウでリンクを開く", "Open Link in New Window"),
+        ("Open image in new tab", "新しいタブで画像を開く", "新しいタブで画像を開く", "Open Image in New Tab"),
+        ("Copy image address", "画像のアドレスをコピー", "画像のアドレスをコピー", "Copy Image Address"),
+        ("Save link as", "リンク先を保存", "リンク先を保存", "Save Link As"),
+        ("Inspect element", "要素を検証", "要素を検証", "Inspect Element"),
         ("Go Back", "戻る", "戻る", "Go Back"),
         ("Go Forward", "進む", "進む", "Go Forward"),
         ("Inspect Element", "要素を検証", "要素を検証", "Inspect Element"),
@@ -250,16 +243,6 @@ public enum ContextMenuLocalizer {
         return isJapanese ? entry.2 : entry.3
     }
 
-}
-
-extension WKWebView {
-    /// willOpenMenu:withEvent: と入れ替えられる差し替え実装。
-    /// 入れ替え後はこの selector が元の実装を指すため、まず元の処理を呼び、その後に文言を置き換える。
-    @objc(tsv_willOpenMenu:withEvent:)
-    func tsv_willOpenMenu(menu: NSMenu, event: NSEvent) {
-        tsv_willOpenMenu(menu: menu, event: event)
-        ContextMenuLocalizer.localize(menu: menu)
-    }
 }
 
 /// ツールバーの空き領域をウィンドウのドラッグ領域にする表現。

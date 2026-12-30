@@ -340,12 +340,11 @@ final class DomainTests: XCTestCase {
         XCTAssertGreaterThan(AppVersionNumber(parse: "1.10.0")!, AppVersionNumber(parse: "1.9.9")!)
     }
 
-    func testUserAgentAndScripts() {
-        XCTAssertTrue(webViewUserAgent.contains("Version/"))
-        XCTAssertTrue(webViewUserAgent.contains("Safari/605.1.15"))
-        XCTAssertFalse(webViewUserAgent.contains("Chrome/"))
-        XCTAssertTrue(WebViewScripts.uiScript.contains("e.metaKey || e.button === 1"))
-        let policy = WebViewScripts.mediaPolicyScript(paneMuted: true, hoverVideo: false, hoverAudio: false)
+    func testScriptsAndAdBlockRules() {
+        // Blink の既定ユーザーエージェントをそのまま使う（上書きしない）。
+        XCTAssertTrue(AdBlockRules.urlPatterns.contains { $0.contains("doubleclick") })
+        XCTAssertTrue(PaneScripts.uiScript.contains("e.metaKey || e.button === 1"))
+        let policy = PaneScripts.mediaPolicyScript(paneMuted: true, hoverVideo: false, hoverAudio: false)
         XCTAssertTrue(policy.contains("window.__tsvMediaPolicy = { paneMuted: true, hoverVideo: false, hoverAudio: false }"))
         XCTAssertTrue(policy.contains("#movie_player"))
         XCTAssertTrue(policy.contains("#shorts-player"))
@@ -360,18 +359,18 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(policy.contains("forceMuted(v, p.paneMuted)"))
         XCTAssertTrue(policy.contains("const targetMuted = v === main && area(v) > 0 ? p.paneMuted : true"))
         XCTAssertFalse(policy.contains("v.volume"))
-        XCTAssertTrue(WebViewScripts.mediaPolicyScript(paneMuted: false, hoverVideo: true, hoverAudio: true).contains("hoverVideo: true, hoverAudio: true"))
-        let userCSS = WebViewScripts.userCSSScript(styles: [UserCSSStyle(urlRegex: "youtube", css: "body{color:red}")])
+        XCTAssertTrue(PaneScripts.mediaPolicyScript(paneMuted: false, hoverVideo: true, hoverAudio: true).contains("hoverVideo: true, hoverAudio: true"))
+        let userCSS = PaneScripts.userCSSScript(styles: [UserCSSStyle(urlRegex: "youtube", css: "body{color:red}")])
         XCTAssertTrue(userCSS.contains("data-tsv-usercss"))
         XCTAssertTrue(userCSS.contains("body{color:red}"))
         XCTAssertTrue(userCSS.contains("new RegExp(s.regex)"))
-        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("ytInitialPlayerResponse"))
-        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("liveBroadcastDetails"))
-        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("startTimestamp"))
-        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("scheduledStartTime"))
-        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("getPlayerResponse"))
-        XCTAssertTrue(WebViewScripts.scheduledStartScript.contains("locationVideoId"))
-        let streamsScript = WebViewScripts.youtubeSubscriptionStreamsScript
+        XCTAssertTrue(PaneScripts.scheduledStartScript.contains("ytInitialPlayerResponse"))
+        XCTAssertTrue(PaneScripts.scheduledStartScript.contains("liveBroadcastDetails"))
+        XCTAssertTrue(PaneScripts.scheduledStartScript.contains("startTimestamp"))
+        XCTAssertTrue(PaneScripts.scheduledStartScript.contains("scheduledStartTime"))
+        XCTAssertTrue(PaneScripts.scheduledStartScript.contains("getPlayerResponse"))
+        XCTAssertTrue(PaneScripts.scheduledStartScript.contains("locationVideoId"))
+        let streamsScript = PaneScripts.youtubeSubscriptionStreamsScript
         XCTAssertTrue(streamsScript.contains("FEsubscriptions"))
         XCTAssertTrue(streamsScript.contains("SAPISIDHASH"))
         XCTAssertTrue(streamsScript.contains("upcomingEventData"))

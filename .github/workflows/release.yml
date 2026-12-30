@@ -58,6 +58,16 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # CEF（Blink）のバイナリを取得する（CIと同一）。
+      - name: Cache CEF
+        uses: actions/cache@v6
+        with:
+          path: Vendor/CEF
+          key: cef-${{ runner.arch }}-${{ hashFiles('scripts/fetch-cef.sh', '.xcode-version') }}
+
+      - name: Fetch CEF
+        run: ./scripts/fetch-cef.sh
+
       # DerivedDataをキャッシュする。CIと同一のキー・パスにし、
       # CIで保存されたキャッシュを復元して差分だけを再ビルドする。
       # テスト（Debug）とリリースビルド（Release）で同じ
@@ -66,7 +76,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: build/DerivedData
-          key: ${{ runner.os }}-deriveddata-${{ hashFiles('.xcode-version', 'TreeStreamViewer.xcodeproj/project.pbxproj', 'TreeStreamViewer/**/*.swift', 'TreeStreamViewerTests/**/*.swift') }}
+          key: ${{ runner.os }}-deriveddata-${{ hashFiles('.xcode-version', 'scripts/fetch-cef.sh', 'TreeStreamViewer.xcodeproj/project.pbxproj', 'TreeStreamViewer/**/*.swift', 'TreeStreamViewer/**/*.mm', 'TreeStreamViewer/**/*.h', 'TreeStreamViewerTests/**/*.swift') }}
           restore-keys: |
             ${{ runner.os }}-deriveddata-
 

@@ -1274,7 +1274,7 @@ public struct AppView: View {
                     ForEach(viewModel.panes) { pane in
                         let placement = placements[pane.id]
                             ?? PanePlacement(frame: CGRect(origin: .zero, size: geometry.size), isVisible: false, isActive: false)
-                        WebViewPaneView(pane: pane, placement: WebViewPlacement(
+                        CefPaneView(pane: pane, placement: BrowserPanePlacement(
                             frame: placement.frame, isVisible: placement.isVisible, isActive: placement.isActive,
                             cornerRadius: subtabCardCornerRadius(frame: placement.frame, fullSize: geometry.size, isFullscreen: pane.isInFullscreen)))
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
