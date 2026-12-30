@@ -29,6 +29,7 @@
 - (void)tsv_handleIpcMessage:(NSString *)message isMainFrame:(BOOL)isMainFrame;
 - (void)tsv_handleRenderProcessTerminated;
 - (void)tsv_sendPendingScriptsIfNeeded;
+- (void)tsv_executeLateDocumentStartScripts;
 - (void)tsv_handleDevToolsMessage:(NSString *)message;
 - (void)tsv_handleBrowserCreated:(CefRefPtr<CefBrowser>)browser;
 - (void)tsv_handleBrowserClosed:(int)browserID;
@@ -139,6 +140,7 @@ struct TSVImpl {
   BOOL creationRequested = NO;
   __strong NSString *pendingURL;
   __strong NSArray<NSString *> *pendingSources;
+  BOOL didExecuteLateScripts;
   __strong NSArray<NSNumber *> *pendingFlags;
   BOOL hasPendingScripts = NO;
 };
@@ -240,6 +242,7 @@ class TSVClient : public CefClient,
                  CefRefPtr<CefFrame> frame,
                  int /*httpStatusCode*/) override {
     if (view_ && frame->IsMain()) {
+      [view_ tsv_executeLateDocumentStartScripts];
       [view_.delegate cefViewDidFinishLoad:view_];
     }
   }
@@ -257,6 +260,29 @@ class TSVClient : public CefClient,
       return;
     }
     [view_.delegate cefView:view_ didFailLoadWithErrorText:TSVNSString(errorText)];
+  }
+
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser> /*browser*/,
+                        CefRefPtr<CefFrame> /*frame*/,
+                        const CefString &target_url,
+                        WindowOpenDisposition target_disposition,
+                        bool /*user_gesture*/) override {
+    switch (target_disposition) {
+      case CEF_WOD_NEW_FOREGROUND_TAB:
+      case CEF_WOD_NEW_BACKGROUND_TAB:
+      case CEF_WOD_NEW_POPUP:
+      case CEF_WOD_NEW_WINDOW:
+      case CEF_WOD_SINGLETON_TAB:
+      case CEF_WOD_OFF_THE_RECORD:
+        // Cmd+クリック・中クリック・コンテキストメニューの新規タブ要求は新しいタブで開き、
+        // 現在のページでの遷移は取り消す。
+        if (view_ && TSVIsAllowedURL(target_url.ToString())) {
+          [view_.delegate cefView:view_ requestedNewTabForURL:TSVNSString(target_url)];
+        }
+        return true;
+      default:
+        return false;
+    }
   }
 
   // CefRequestHandler
@@ -707,7 +733,21 @@ class TSVClient : public CefClient,
   [self.delegate cefViewDidTerminateRenderProcess:self];
 }
 
+- (void)tsv_executeLateDocumentStartScripts {
+  // 初回ロードでは開始時スクリプトが新しいレンダラーに届かない場合があるため、
+  // 読み込み完了時に冪等なスクリプト（UI・ミュート方針・ユーザーCSS）を補完する。
+  // インデックスは呼び出し側（TabPane）の配列順に依存するため、順序変更時はここも合わせる。
+  if (!_impl || _impl->didExecuteLateScripts || _impl->pendingSources.count < 5) {
+    return;
+  }
+  _impl->didExecuteLateScripts = YES;
+  for (NSNumber *indexValue in @[@0, @1, @4]) {
+    [self executeJavaScript:_impl->pendingSources[indexValue.unsignedIntegerValue]];
+  }
+}
+
 - (void)tsv_handleBrowserCreated:(CefRefPtr<CefBrowser>)browser {
+  _impl->didExecuteLateScripts = NO;
   _impl->browser = browser;
   if (_impl->client) {
     _impl->devToolsRegistration = browser->GetHost()->AddDevToolsMessageObserver(_impl->client.get());

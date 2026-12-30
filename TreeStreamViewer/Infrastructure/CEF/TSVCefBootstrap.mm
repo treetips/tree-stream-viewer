@@ -3,6 +3,8 @@
 
 #import "TSVCefBootstrap.h"
 #import <objc/runtime.h>
+#import <unistd.h>
+#import <libproc.h>
 #import "TSVCefBrowserView.h"
 
 #include <time.h>
@@ -355,6 +357,40 @@ void TSVInstallAppHandlingMethods() {
   [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @0o700}
                                    ofItemAtPath:rootCache
                                           error:nil];
+
+  // 既定プロファイルが使用中（別インスタンス起動中）の場合は、別プロファイルで起動する。
+  // CEF は同一 root_cache_path に対する単一インスタンスを前提とし、2つ目は初期化に失敗するため。
+  if (!NSProcessInfo.processInfo.environment[@"TSV_CEF_ROOT_CACHE"]) {
+    // 使用中の候補を順に避け、空いているプロファイル（既定→-secondary→-secondary-2…）を選ぶ。
+    for (int attempt = 0; attempt < 16; attempt++) {
+      NSString *candidate = attempt == 0
+          ? rootCache
+          : [rootCache stringByAppendingFormat:@"-secondary-%d", attempt];
+      NSString *lockPath = [candidate stringByAppendingPathComponent:@"SingletonLock"];
+      NSString *lockTarget =
+          [[NSFileManager defaultManager] destinationOfSymbolicLinkAtPath:lockPath error:nil];
+      int ownerPid = [lockTarget componentsSeparatedByString:@"-"].lastObject.intValue;
+      BOOL inUse = NO;
+      if (ownerPid > 0 && ownerPid != (int)getpid() && kill(ownerPid, 0) == 0) {
+        // PID 再利用の誤判定を避けるため、所有者が本アプリであることも確認する。
+        char ownerPath[PROC_PIDPATHINFO_MAXSIZE];
+        int pathLen = proc_pidpath(ownerPid, ownerPath, sizeof(ownerPath));
+        inUse = pathLen > 0 &&
+            [[NSString stringWithUTF8String:ownerPath] hasPrefix:NSBundle.mainBundle.bundlePath];
+      }
+      if (!inUse) {
+        if (attempt > 0) {
+          [[NSFileManager defaultManager] createDirectoryAtPath:candidate
+                                    withIntermediateDirectories:YES
+                                                     attributes:@{NSFilePosixPermissions: @0o700}
+                                                          error:nil];
+          NSLog(@"[cef] default profile in use; using secondary profile %@", candidate.lastPathComponent);
+          rootCache = candidate;
+        }
+        break;
+      }
+    }
+  }
 
   NSString *frameworksPath = [[NSBundle mainBundle].bundlePath stringByAppendingPathComponent:@"Contents/Frameworks"];
   NSString *helperPath = [frameworksPath stringByAppendingPathComponent:
