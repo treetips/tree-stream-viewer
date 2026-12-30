@@ -114,6 +114,8 @@ nonisolated public enum WebViewScripts {
     public static let themeColorMessagePrefix = "__tsv_theme_color:"
     public static let openTabMessagePrefix = "__tsv_open_tab:"
     public static let playbackStalledMessage = "__tsv_playback_stalled"
+    public static let mediaGateRequestMessage = "__tsv_media_gate_request"
+    public static let mediaGateDoneMessage = "__tsv_media_gate_done"
 
     /// 全フレームへ注入し、マウスダウンとファビコンをホストへ通知する初期化スクリプト。
     public static let uiScript = """
@@ -733,6 +735,52 @@ nonisolated public enum WebViewScripts {
     })();
     """
 
+    /// メディア初期化（最初のバッファ追加）だけをホストの許可制にするスクリプト。
+    /// 複数ペインの初期化が同時に行われるとWebKit内部で固まることがあるため、最初の追加を保留し、
+    /// ホストが許可を出してから再開する。許可後の追加はそのまま通し、追加完了で完了を通知する。
+    /// ホストからの許可が届かない場合に備え、一定時間後に自動で許可して再生を止めない。
+    public static let mediaGateScript = """
+    (() => {
+      if (window.__tsvMediaGateGuard) return;
+      const bufferPrototypes = [window.SourceBuffer, window.ManagedSourceBuffer]
+        .filter((c) => c && c.prototype && typeof c.prototype.appendBuffer === 'function')
+        .map((c) => c.prototype);
+      if (bufferPrototypes.length === 0) return;
+      window.__tsvMediaGateGuard = true;
+      const post = (m) => { try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) { window.webkit.messageHandlers.ipc.postMessage(m); } } catch (e) {} };
+      const originalAppends = new Map(bufferPrototypes.map((p) => [p, p.appendBuffer]));
+      const pending = [];
+      let granted = false;
+      let requested = false;
+      window.__tsvGrantMediaAppend = () => {
+        if (granted) return;
+        granted = true;
+        for (const item of pending.splice(0)) {
+          try { item.original.call(item.buffer, item.data); } catch (e) {}
+        }
+      };
+      for (const prototype of bufferPrototypes) {
+        prototype.appendBuffer = function (data) {
+          if (granted) return originalAppends.get(Object.getPrototypeOf(this)).call(this, data);
+          pending.push({ buffer: this, data, original: originalAppends.get(Object.getPrototypeOf(this)) });
+          // 初期化の追加が終わった時点で完了通知を送り、ロック保持を最短にする。
+          if (!this.__tsvGateWatching) {
+            this.__tsvGateWatching = true;
+            this.addEventListener('updateend', () => { if (granted) post('\(mediaGateDoneMessage)'); });
+          }
+          if (!requested) {
+            requested = true;
+            post('\(mediaGateRequestMessage)');
+            // ホストからの許可が失われた場合の保険。順番待ちの最長想定より十分長くし、順序を壊さない。
+            setTimeout(() => window.__tsvGrantMediaAppend(), 45000);
+          }
+          return undefined;
+        };
+      }
+      document.addEventListener('loadeddata', () => { if (granted) post('\(mediaGateDoneMessage)'); }, true);
+    })()
+    """
+
     /// 非表示ペインのメイン動画を一時停止し、再表示時にここで停止したものだけを再開するスクリプト。
     /// ユーザー自身が停止していた動画やホバープレビューの状態には触れない。
     public static func playbackSuspensionScript(suspended: Bool) -> String {
@@ -872,7 +920,35 @@ public struct WebViewPaneView: NSViewRepresentable {
         /// 自動リロードの暴走を防ぐための時刻記録（メインスレッド上でのみアクセス）。
         private var lastStallReloadAt: Date?
         private var processTerminationReloadDates: [Date] = []
+        /// WebView のコンテナ。ホスト側の監視で WebView を作り直すときに差し替え先として使う。
+        weak var containerView: NSView?
+        /// ホスト側監視の世代番号。WebView を作り直すと旧監視を無効にする。
+        private var watchdogGeneration = 0
+        /// 応答のないホスト側プローブが連続した回数（メインスレッド上でのみアクセス）。
+        private var unresponsiveProbeCount = 0
+        /// WebView の作り直しの時刻記録（メインスレッド上でのみアクセス）。
+        private var recreationDates: [Date] = []
 
+        /// ホスト側プローブの間隔。ページ側スクリプトはメインスレッドが固まると動けないため、ホストから応答を確かめる。
+        private static let watchdogProbeInterval: TimeInterval = 15
+        /// プローブがこの時間内に応答しなければメインスレッドがブロックされたとみなす。
+        private static let watchdogProbeTimeout: TimeInterval = 5
+        /// この回数連続で応答がなければ WebView を作り直す。
+        private static let watchdogUnresponsiveLimit = 2
+
+        /// プローブの応答を一度だけ通知するための箱。
+        private final class ProbeBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var isResolved = false
+            /// 未解決なら解決済みにして true、既に解決済みなら false。
+            func resolve() -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                if isResolved { return false }
+                isResolved = true
+                return true
+            }
+        }
 
         init(pane: TabPane) {
             self.pane = pane
@@ -886,6 +962,120 @@ public struct WebViewPaneView: NSViewRepresentable {
                 }
             }
             AdBlockContentRuleProvider.shared.register(controller: webView.configuration.userContentController)
+            scheduleWatchdogProbe(webView: webView)
+        }
+
+        /// 設定済みの WebView を新規作成する（作り直し時も同じ構成で作り直すため共通化する）。
+        func createWebView() -> WKWebView {
+            let controller = WKUserContentController()
+            controller.add(self, name: "ipc")
+
+            let configuration = WKWebViewConfiguration()
+            configuration.userContentController = controller
+            // Fullscreen API（要素の全画面化）を有効にする。既定は NO のため、
+            // これが無いと YouTube 等が「全画面表示はできません」と判定する。
+            let preferences = WKPreferences()
+            preferences.isElementFullscreenEnabled = true
+            configuration.preferences = preferences
+            // ピクチャーインピクチャーを許可する（全画面表示の前提条件）。
+            // macOS SDK では直接プロパティが公開されていないため、存在する場合のみ設定する。
+            if configuration.responds(to: NSSelectorFromString("setAllowsPictureInPictureMediaPlayback:")) {
+                configuration.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
+            }
+            // 全ペインで単一の永続プロファイル（既定の共有データストア）を共有し、ログイン状態を共有する。
+            configuration.websiteDataStore = WKWebsiteDataStore.default()
+
+            let webView = WKWebView(frame: .zero, configuration: configuration)
+            webView.customUserAgent = webViewUserAgent
+            webView.navigationDelegate = self
+            webView.uiDelegate = self
+            #if DEBUG
+            webView.isInspectable = true
+            #endif
+            attach(webView: webView)
+            attachFullscreenObservation(webView: webView)
+            return webView
+        }
+
+        /// 初期読み込みを即座に開始する。読み込みは全ペインで並行し、メディア初期化だけがゲートで直列化される。
+        func loadInitial(webView: WKWebView, fallbackURLString: String?) {
+            guard let pane else { return }
+            let target = pane.pendingNavigationURL ?? fallbackURLString ?? pane.initialURL
+            pane.pendingNavigationURL = nil
+            if let url = URL(string: target) {
+                webView.load(URLRequest(url: url))
+            }
+        }
+
+        // MARK: - ホスト側監視（メインスレッド固着の検知と作り直し）
+
+        /// ホスト側プローブを予約する。ページ側の監視はメインスレッドが固まると動けないため、
+        /// ホストから定期的にスクリプトの応答を確かめ、連続して応答がなければ WebView を作り直す。
+        private func scheduleWatchdogProbe(webView: WKWebView) {
+            watchdogGeneration += 1
+            let generation = watchdogGeneration
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.watchdogProbeInterval) { [weak self, weak webView] in
+                guard let self, let webView, watchdogGeneration == generation, pane?.webView === webView else { return }
+                guard webView.url != nil else {
+                    scheduleWatchdogProbe(webView: webView)
+                    return
+                }
+                probeResponsive(webView: webView) { [weak self] responsive in
+                    guard let self, watchdogGeneration == generation, pane?.webView === webView else { return }
+                    if responsive {
+                        unresponsiveProbeCount = 0
+                    } else {
+                        unresponsiveProbeCount += 1
+                        NSLog("[webview] host probe unresponsive %d/%d", unresponsiveProbeCount, Self.watchdogUnresponsiveLimit)
+                        if unresponsiveProbeCount >= Self.watchdogUnresponsiveLimit {
+                            unresponsiveProbeCount = 0
+                            recreateWebView(oldWebView: webView)
+                            // 作り替えられた場合は attach 側で次世代の監視が予約される。
+                            guard pane?.webView === webView else { return }
+                        }
+                    }
+                    scheduleWatchdogProbe(webView: webView)
+                }
+            }
+        }
+
+        /// 簡単なスクリプトを評価し、制限時間内に応答が返るか確かめる。
+        private func probeResponsive(webView: WKWebView, completion: @escaping (Bool) -> Void) {
+            let box = ProbeBox()
+            webView.evaluateJavaScript("1") { _, error in
+                // エラー応答は実質未応答として扱い、コンテキスト喪失を見逃さない。
+                if box.resolve() { completion(error == nil) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.watchdogProbeTimeout) {
+                if box.resolve() { completion(false) }
+            }
+        }
+
+        /// 応答のない WebView を破棄して新しい WebView へ作り替える。
+        /// 固まったプロセスはページ内からのリロードでは回復できないため、ビュー自体を作り直す。
+        /// 短時間の繰り返しは制限し、連続で作り直すときはログだけ残して停止する。
+        private func recreateWebView(oldWebView: WKWebView) {
+            guard let pane, let containerView, pane.webView === oldWebView else { return }
+            let now = Date()
+            recreationDates = recreationDates.filter { now.timeIntervalSince($0) < 600 }
+            guard recreationDates.count < 2 else {
+                NSLog("[webview] host probe unresponsive repeatedly; skip recreation")
+                return
+            }
+            recreationDates.append(now)
+            NSLog("[webview] host probe unresponsive; recreating web view")
+            let targetURLString = oldWebView.url?.absoluteString ?? pane.currentURL
+            PaneLoadGate.shared.cancel(id: pane.id)
+            let newWebView = createWebView()
+            newWebView.wantsLayer = true
+            newWebView.frame = oldWebView.frame
+            newWebView.alphaValue = oldWebView.alphaValue
+            newWebView.isHidden = oldWebView.isHidden
+            pane.attach(webView: newWebView)
+            oldWebView.stopLoading()
+            oldWebView.removeFromSuperview()
+            containerView.addSubview(newWebView)
+            loadInitial(webView: newWebView, fallbackURLString: targetURLString)
         }
 
         // MARK: - WKScriptMessageHandler
@@ -907,6 +1097,15 @@ public struct WebViewPaneView: NSViewRepresentable {
                 if let last = lastStallReloadAt, now.timeIntervalSince(last) < 600 { return }
                 lastStallReloadAt = now
                 pane.reload()
+            } else if body == WebViewScripts.mediaGateRequestMessage {
+                // メインフレームからの初期化許可要求だけを受け付け、順番が来たらページへ許可を返す。
+                guard message.frameInfo.isMainFrame else { return }
+                PaneLoadGate.shared.request(id: pane.id) { [weak pane] in
+                    pane?.grantMediaAppend()
+                }
+            } else if body == WebViewScripts.mediaGateDoneMessage {
+                guard message.frameInfo.isMainFrame else { return }
+                PaneLoadGate.shared.finish(id: pane.id)
             } else if body.hasPrefix(WebViewScripts.openTabMessagePrefix) {
                 let url = String(body.dropFirst(WebViewScripts.openTabMessagePrefix.count))
                 if isAllowedNavigation(url) { pane.onNewTabRequested?(url) }
@@ -992,6 +1191,7 @@ public struct WebViewPaneView: NSViewRepresentable {
         }
 
         public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            unresponsiveProbeCount = 0
             if let url = webView.url {
                 pane?.updateCurrentURL(url.absoluteString)
             }
@@ -1062,41 +1262,15 @@ public struct WebViewPaneView: NSViewRepresentable {
         webView.wantsLayer = true
         webView.removeFromSuperview()
         container.addSubview(webView)
+        context.coordinator.containerView = container
         return container
     }
 
     private func makeWebView(context: Context) -> WKWebView {
-        let controller = WKUserContentController()
-        controller.add(context.coordinator, name: "ipc")
-
-        let configuration = WKWebViewConfiguration()
-        configuration.userContentController = controller
-        // Fullscreen API（要素の全画面化）を有効にする。既定は NO のため、
-        // これが無いと YouTube 等が「全画面表示はできません」と判定する。
-        let preferences = WKPreferences()
-        preferences.isElementFullscreenEnabled = true
-        configuration.preferences = preferences
-        // ピクチャーインピクチャーを許可する（全画面表示の前提条件）。
-        // macOS SDK では直接プロパティが公開されていないため、存在する場合のみ設定する。
-        if configuration.responds(to: NSSelectorFromString("setAllowsPictureInPictureMediaPlayback:")) {
-            configuration.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
-        }
-        // 全ペインで単一の永続プロファイル（既定の共有データストア）を共有し、ログイン状態を共有する。
-        configuration.websiteDataStore = WKWebsiteDataStore.default()
-
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.customUserAgent = webViewUserAgent
-        webView.navigationDelegate = context.coordinator
-        webView.uiDelegate = context.coordinator
-        #if DEBUG
-        webView.isInspectable = true
-        #endif
-        context.coordinator.attach(webView: webView)
-        context.coordinator.attachFullscreenObservation(webView: webView)
+        let webView = context.coordinator.createWebView()
         pane.attach(webView: webView)
-        if let url = URL(string: pane.initialURL) {
-            webView.load(URLRequest(url: url))
-        }
+        // 初期読み込みは即座に開始する。メディア初期化だけがゲートで直列化される。
+        context.coordinator.loadInitial(webView: webView, fallbackURLString: nil)
         return webView
     }
 

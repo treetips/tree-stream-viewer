@@ -440,4 +440,87 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(WebEditingShortcut.action(characters: "Z", alt: false, shift: true), NSSelectorFromString("redo:"))
         XCTAssertNil(WebEditingShortcut.action(characters: "v", alt: true, shift: false))
     }
+
+    @MainActor
+    func testPaneLoadGateGrantsOneAtATime() async {
+        let gate = PaneLoadGate(holdTimeout: .seconds(5))
+        let recorder = GrantRecorder()
+        gate.request(id: PaneId(1)) { recorder.record(PaneId(1)) }
+        gate.request(id: PaneId(2)) { recorder.record(PaneId(2)) }
+        // 空いていれば即座に許可され、次は完了通知まで待つ。
+        XCTAssertEqual(recorder.granted, [PaneId(1)])
+        gate.finish(id: PaneId(1))
+        XCTAssertEqual(recorder.granted, [PaneId(1), PaneId(2)])
+    }
+
+    @MainActor
+    func testPaneLoadGateIgnoresFinishFromNonHolder() async {
+        let gate = PaneLoadGate(holdTimeout: .seconds(5))
+        let recorder = GrantRecorder()
+        gate.request(id: PaneId(1)) { recorder.record(PaneId(1)) }
+        gate.request(id: PaneId(2)) { recorder.record(PaneId(2)) }
+        gate.finish(id: PaneId(2))
+        XCTAssertEqual(recorder.granted, [PaneId(1)])
+        gate.finish(id: PaneId(1))
+        XCTAssertEqual(recorder.granted, [PaneId(1), PaneId(2)])
+    }
+
+    @MainActor
+    func testPaneLoadGateTimeoutReleasesNext() async {
+        let gate = PaneLoadGate(holdTimeout: .milliseconds(120))
+        let recorder = GrantRecorder()
+        gate.request(id: PaneId(1)) { recorder.record(PaneId(1)) }
+        gate.request(id: PaneId(2)) { recorder.record(PaneId(2)) }
+        XCTAssertEqual(recorder.granted, [PaneId(1)])
+        // 完了通知がなくてもタイムアウトで次が許可される。
+        await waitForGrant(recorder, PaneId(2))
+        XCTAssertEqual(recorder.granted, [PaneId(1), PaneId(2)])
+    }
+
+    @MainActor
+    func testPaneLoadGateCancelHolderGrantsNext() async {
+        let gate = PaneLoadGate(holdTimeout: .seconds(5))
+        let recorder = GrantRecorder()
+        gate.request(id: PaneId(1)) { recorder.record(PaneId(1)) }
+        gate.request(id: PaneId(2)) { recorder.record(PaneId(2)) }
+        gate.cancel(id: PaneId(1))
+        XCTAssertEqual(recorder.granted, [PaneId(1), PaneId(2)])
+    }
+
+    @MainActor
+    func testPaneLoadGateCancelQueued() async {
+        let gate = PaneLoadGate(holdTimeout: .seconds(5))
+        let recorder = GrantRecorder()
+        gate.request(id: PaneId(1)) { recorder.record(PaneId(1)) }
+        gate.request(id: PaneId(2)) { recorder.record(PaneId(2)) }
+        gate.request(id: PaneId(3)) { recorder.record(PaneId(3)) }
+        gate.cancel(id: PaneId(2))
+        gate.finish(id: PaneId(1))
+        XCTAssertEqual(recorder.granted, [PaneId(1), PaneId(3)])
+    }
+
+    private func waitForGrant(_ recorder: GrantRecorder, _ id: PaneId, timeout: TimeInterval = 3) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !recorder.granted.contains(id), Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}
+
+/// 許可されたペインの並びを記録するテスト用の受け台。
+private final class GrantRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [PaneId] = []
+
+    func record(_ id: PaneId) {
+        lock.lock()
+        values.append(id)
+        lock.unlock()
+    }
+
+    var granted: [PaneId] {
+        lock.lock()
+        defer { lock.unlock() }
+        return values
+    }
 }
