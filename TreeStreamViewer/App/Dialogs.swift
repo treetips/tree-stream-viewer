@@ -92,6 +92,14 @@ public struct StreamSelectionDialog: View {
         }
     }
 
+    private func toggleRow(_ id: StreamSelectionRow.ID) {
+        if selection.contains(id) {
+            selection.remove(id)
+        } else {
+            selection.insert(id)
+        }
+    }
+
     public var body: some View {
         VStack(spacing: 12) {
             VStack(spacing: 0) {
@@ -120,30 +128,12 @@ public struct StreamSelectionDialog: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(rows) { row in
-                            HStack(spacing: 8) {
-                                Toggle("", isOn: Binding(
-                                    get: { selection.contains(row.id) },
-                                    set: { on in
-                                        if on { selection.insert(row.id) } else { selection.remove(row.id) }
-                                    }
-                                ))
-                                .labelsHidden()
-                                .toggleStyle(.checkbox)
-                                .frame(width: 20)
-                                Text(row.startsAt.map { timeFormatter.string(from: $0) } ?? "")
-                                    .font(.callout.monospacedDigit())
-                                    .frame(width: 140, alignment: .leading)
-                                Text(row.channelName ?? "")
-                                    .lineLimit(1)
-                                    .frame(width: 180, alignment: .leading)
-                                Text(row.title)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
-                            Divider()
+                            StreamSelectionRowView(
+                                row: row,
+                                isSelected: selection.contains(row.id),
+                                timeFormatter: timeFormatter,
+                                onToggle: { toggleRow(row.id) }
+                            )
                         }
                     }
                 }
@@ -171,6 +161,67 @@ public struct StreamSelectionDialog: View {
             }
         }
         .padding(20)
+    }
+}
+
+/// ホバーでハイライトとポインタカーソルを示し、行のどこをクリックしてもチェックを切り替える1行。
+private struct StreamSelectionRowView: View {
+    let row: StreamSelectionRow
+    let isSelected: Bool
+    let timeFormatter: DateFormatter
+    let onToggle: () -> Void
+    @State private var isHovering = false
+    @State private var isCursorPushed = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                // クリックは行全体で受けるため、チェックボックス自体は表示専用にする（二重トグル防止）。
+                Toggle("", isOn: Binding(get: { isSelected }, set: { _ in onToggle() }))
+                    .labelsHidden()
+                    .toggleStyle(.checkbox)
+                    .allowsHitTesting(false)
+                    .frame(width: 20)
+                Text(row.startsAt.map { timeFormatter.string(from: $0) } ?? "")
+                    .font(.callout.monospacedDigit())
+                    .frame(width: 140, alignment: .leading)
+                Text(row.channelName ?? "")
+                    .lineLimit(1)
+                    .frame(width: 180, alignment: .leading)
+                Text(row.title)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .background(isHovering ? Color.primary.opacity(0.08) : Color.clear)
+            .onTapGesture { onToggle() }
+            .accessibilityAction { onToggle() }
+            .onHover { hovering in
+                isHovering = hovering
+                syncCursor()
+            }
+            .onDisappear {
+                if isCursorPushed {
+                    isCursorPushed = false
+                    NSCursor.pop()
+                }
+                isHovering = false
+            }
+            Divider()
+        }
+    }
+
+    /// ホバー中だけポインタカーソルを押し込む。画面から消えた行が残した押し込みは onDisappear で戻す。
+    private func syncCursor() {
+        if isHovering && !isCursorPushed {
+            isCursorPushed = true
+            NSCursor.pointingHand.push()
+        } else if !isHovering && isCursorPushed {
+            isCursorPushed = false
+            NSCursor.pop()
+        }
     }
 }
 
