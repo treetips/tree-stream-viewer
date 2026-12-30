@@ -92,10 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
                                                name: NSWindow.willCloseNotification, object: nil)
         for window in NSApp.windows {
-            // ウィンドウ生成中の styleMask 変更で落ちることがあるため、適用を次サイクルへ遅らせる。
+            // styleMask は表示前に適用する（表示中の変更は macOS 27 で落ちることがある）。
+            applyMainWindowStyle(to: window)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                self.applyMainWindowStyle(to: window)
                 self.restoreWindowFrameIfNeeded(to: window)
             }
         }
@@ -177,10 +177,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// メインウィンドウだけにタイトルバー統合のスタイルを適用する。
     /// 警告ダイアログやシートなどの補助ウィンドウへ適用すると、表示時のレイアウト変更で例外になる。
     private func applyMainWindowStyle(to window: NSWindow) {
-        guard !window.isSheet, !(window is NSPanel) else { return }
+        guard isMainWindow(window) else { return }
         if window.titlebarAppearsTransparent != true { window.titlebarAppearsTransparent = true }
         if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
-        if !window.styleMask.contains(.fullSizeContentView) {
+        // 可視中の styleMask 変更は macOS 27 でアサーションにより落ちることがあるため、非表示時のみ適用する。
+        if !window.isVisible, !window.styleMask.contains(.fullSizeContentView) {
             window.styleMask.insert(.fullSizeContentView)
         }
         // タブバー／ツールバーの Liquid Glass が背後の壁紙・他ウィンドウを屈折できるようにする。
