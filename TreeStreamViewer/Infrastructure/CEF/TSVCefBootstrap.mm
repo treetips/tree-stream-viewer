@@ -210,8 +210,15 @@ class TSVApp : public CefApp, public CefBrowserProcessHandler {
   }
 
   void OnBeforeCommandLineProcessing(
-      const CefString & /*process_type*/,
+      const CefString &process_type,
       CefRefPtr<CefCommandLine> command_line) override {
+    // macOS のキーチェーン確認ダイアログを出さない（CEF 公式サンプルの方式）。
+    // 移行方針: 既存プロファイルは旧キーチェーン鍵で暗号化されているため復号できず、初回起動時に
+    // ログインセッション等は無効化される（意図的な仕様。ユーザーは再ログインが必要）。
+    // 代わりに Cookie 等は固定鍵で暗号化されるため保存時に実質無保護になる（プロファイル自体の保護に委ねる）。
+    if (process_type.empty()) {
+      command_line->AppendSwitch("use-mock-keychain");
+    }
     // 従来方針に合わせ、ユーザー操作なしの再生（ミュート解除時の再開など）を許可する。
     command_line->AppendSwitchWithValue("autoplay-policy", "no-user-gesture-required");
     command_line->AppendSwitch("disable-background-timer-throttling");
@@ -294,8 +301,12 @@ CefRefPtr<TSVApp> TSVAppInstance;
   }
   [[NSFileManager defaultManager] createDirectoryAtPath:rootCache
                             withIntermediateDirectories:YES
-                                             attributes:nil
+                                             attributes:@{NSFilePosixPermissions: @0o700}
                                                   error:nil];
+  // 既存ディレクトリにも所有者専用の権限を適用する（モックキーチェーンの固定鍵と合わせた保護）。
+  [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @0o700}
+                                   ofItemAtPath:rootCache
+                                          error:nil];
 
   NSString *frameworksPath = [[NSBundle mainBundle].bundlePath stringByAppendingPathComponent:@"Contents/Frameworks"];
   NSString *helperPath = [frameworksPath stringByAppendingPathComponent:
@@ -311,9 +322,6 @@ CefRefPtr<TSVApp> TSVAppInstance;
   CefString(&settings.framework_dir_path) =
       TSVString([frameworksPath stringByAppendingPathComponent:@"Chromium Embedded Framework.framework"]);
   CefString(&settings.browser_subprocess_path) = TSVString(helperPath);
-  // 既定の "Chromium Safe Storage" ではなく本アプリ専用の項目を使い、起動ごとの確認を抑える。
-  CefString(&settings.keychain_service_name) = TSVString(@"com.treetips.tree-stream-viewer");
-  CefString(&settings.keychain_account_name) = TSVString(NSUserName());
   CefString(&settings.locale) = TSVString(locale);
   CefString(&settings.accept_language_list) = TSVString(acceptLanguage);
   // ユーザーエージェントは Google Chrome 形式に固定する（エンジン版数に合わせる）。
