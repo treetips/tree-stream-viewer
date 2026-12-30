@@ -529,6 +529,17 @@
         }
       }
     },
+    "タイルの縦横サイズを初期化": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Tile Sizes"
+          }
+        }
+      }
+    },
     "%lld列": {
       "extractionState": "manual",
       "localizations": {
