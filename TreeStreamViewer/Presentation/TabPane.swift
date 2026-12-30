@@ -102,6 +102,10 @@ public final class TabPane: ObservableObject, Identifiable {
             injectionTime: .atDocumentStart,
             forMainFrameOnly: false))
         controller.addUserScript(WKUserScript(
+            source: WebViewScripts.mediaGateScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(
             source: WebViewScripts.playbackMaintenanceScript,
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true))
@@ -309,9 +313,16 @@ public final class TabPane: ObservableObject, Identifiable {
 
     /// タブを閉じる前に音声を止める。
     public func teardown() {
+        // メディア初期化の順番待ちや保持が残ると後続のペインが進まなくなるため先に取り消す。
+        PaneLoadGate.shared.cancel(id: id)
         isMuted = true
         applyMuted()
         webView?.stopLoading()
+    }
+
+    /// メディア初期化の許可をページへ伝える。保留されていた最初のバッファ追加が再開される。
+    public func grantMediaAppend() {
+        webView?.evaluateJavaScript("window.__tsvGrantMediaAppend && window.__tsvGrantMediaAppend()", completionHandler: nil)
     }
 
     /// 非表示化などで画面から外れた際に、再生中のホバープレビューだけを停止する。

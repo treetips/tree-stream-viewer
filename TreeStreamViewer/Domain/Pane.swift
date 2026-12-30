@@ -263,6 +263,72 @@ nonisolated public func sortedSubtabsByStartTime(_ subtabs: [PaneId], startTimes
     return (sortedKnown + unknown).map { $0.element }
 }
 
+/// メディア初期化の許可を1件ずつ出すゲート。
+/// 読み込みは全ペインで並行できるが、複数のペインがメディアの初期化（最初のバッファ追加）を
+/// 同時に行うと、WebKit内部で競合して固まることがある。
+/// そのため初期化だけを直列化し、初期化完了の通知を受けた時点で次のペインを許可する。
+/// 固定の待ち時間は設けず、完了通知が来ない場合だけタイムアウトで次へ進める。
+@MainActor
+public final class PaneLoadGate {
+    /// アプリ全体で共有するゲート。
+    public static let shared = PaneLoadGate()
+
+    private let holdTimeout: Duration
+
+    /// 現在初期化を許可されているペイン。
+    private var holderID: PaneId?
+    /// 許可の順番待ち（先入れ先出し）。
+    private var queue: [(id: PaneId, grant: () -> Void)] = []
+    /// 保持者のタイムアウトタスク。完了通知がなくても次へ進めるための保険。
+    private var holdTimeoutTask: Task<Void, Never>?
+
+    public init(holdTimeout: Duration = .seconds(4)) {
+        self.holdTimeout = holdTimeout
+    }
+
+    /// メディア初期化の許可を要求する。保持者がいなければ即座に、そうでなければ順番が来たときに許可クロージャが呼ばれる。
+    public func request(id: PaneId, onGrant: @escaping () -> Void) {
+        guard holderID != id, !queue.contains(where: { $0.id == id }) else { return }
+        queue.append((id: id, grant: onGrant))
+        grantNextIfAvailable()
+    }
+
+    /// 初期化完了を通知する。保持者からの通知でのみ次を許可し、それ以外は無視する。
+    public func finish(id: PaneId) {
+        guard holderID == id else { return }
+        releaseHolder()
+        grantNextIfAvailable()
+    }
+
+    /// 順番待ちを取り消す。保持者であれば解放して次を許可する。
+    public func cancel(id: PaneId) {
+        queue.removeAll { $0.id == id }
+        if holderID == id {
+            releaseHolder()
+            grantNextIfAvailable()
+        }
+    }
+
+    private func releaseHolder() {
+        holderID = nil
+        holdTimeoutTask?.cancel()
+        holdTimeoutTask = nil
+    }
+
+    private func grantNextIfAvailable() {
+        guard holderID == nil, !queue.isEmpty else { return }
+        let next = queue.removeFirst()
+        holderID = next.id
+        let timeout = holdTimeout
+        holdTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            self?.finish(id: next.id)
+        }
+        next.grant()
+    }
+}
+
 /// サブタブの並び順を移動して並び替える。変更したら true。
 nonisolated public func reorderSubtabs(_ subtabs: inout [PaneId], dragged: PaneId, target: PaneId, after: Bool) -> Bool {
     if dragged == target { return false }
