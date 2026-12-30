@@ -63,3 +63,33 @@ nonisolated public func gridLayout(count: Int, columns: Int) -> [[GridCell]] {
     }
     return result
 }
+
+/// `count`件の重みを合計1へ正規化する。件数の不一致や不正な値では均等な重みを返す。
+nonisolated public func normalizedGridWeights(_ weights: [Double], count: Int) -> [Double] {
+    if count <= 0 { return [] }
+    let equal = Array(repeating: 1.0 / Double(count), count: count)
+    guard weights.count == count, !weights.contains(where: { !$0.isFinite || $0 <= 0 }) else { return equal }
+    let sum = weights.reduce(0, +)
+    guard sum.isFinite, sum > 0 else { return equal }
+    return weights.map { $0 / sum }
+}
+
+/// 境界の左右の重みを合計を保ったまま移動する。両側が最小重み未満にならないよう丸める。
+nonisolated public func adjustedGridWeights(_ weights: [Double], boundary: Int, deltaFraction: Double, minimumFraction: Double) -> [Double] {
+    guard weights.indices.contains(boundary), weights.indices.contains(boundary + 1), deltaFraction.isFinite else { return weights }
+    var result = normalizedGridWeights(weights, count: weights.count)
+    let pair = result[boundary] + result[boundary + 1]
+    let minimum = min(max(minimumFraction, 0), pair / 2)
+    let left = min(max(result[boundary] + deltaFraction, minimum), pair - minimum)
+    result[boundary] = left
+    result[boundary + 1] = pair - left
+    return result
+}
+
+/// 利用可能な長さから間隔を除き、重みの比率で各トラックの長さを求める。
+nonisolated public func gridTrackSizes(available: Double, gap: Double, weights: [Double]) -> [Double] {
+    guard !weights.isEmpty else { return [] }
+    let normalized = normalizedGridWeights(weights, count: weights.count)
+    let tracksAvailable = max(available - gap * Double(weights.count - 1), 0)
+    return normalized.map { $0 * tracksAvailable }
+}
