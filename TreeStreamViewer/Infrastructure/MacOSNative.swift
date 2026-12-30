@@ -22,9 +22,20 @@ nonisolated public enum WebEditingShortcut {
 
     @MainActor
     public static func forwardIfWebViewFocused(characters: String, alt: Bool, shift: Bool) -> Bool {
-        guard let action = action(characters: characters, alt: alt, shift: shift) else { return false }
+        guard let action = action(characters: characters.lowercased(), alt: alt, shift: shift) else { return false }
         guard let window = NSApp.keyWindow, let responder = window.firstResponder else { return false }
-        guard cefBrowserView(for: responder) != nil else { return false }
+        guard let browserView = cefBrowserView(for: responder) else { return false }
+        // CEF 経由のペーストはレンダラ側の非同期クリップボード読み取りで異常終了するため、
+        // キー入力の文脈でメインスレッドから同期的に読み取り、ページへ直接挿入する（テキストのみ）。
+        if action == NSSelectorFromString("paste:") {
+            // テキストが得られない場合は通常配送に委ねる（画像・ファイル等の貼り付けを優先するため）。
+            guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty,
+                  let data = try? JSONSerialization.data(withJSONObject: [text]),
+                  let json = String(data: data, encoding: .utf8) else { return false }
+            let literal = String(json.dropFirst().dropLast())
+            browserView.executeJavaScript("document.execCommand('insertText', false, \(literal))")
+            return true
+        }
         return NSApp.sendAction(action, to: nil, from: nil)
     }
 
@@ -125,6 +136,12 @@ public final class ShortcutMonitor {
         let shift = flags.contains(.shift)
         let chars = event.charactersIgnoringModifiers ?? ""
         if WebEditingShortcut.forwardIfWebViewFocused(characters: chars, alt: alt, shift: shift) {
+            return nil
+        }
+        // Cmd+Q は CEF にキーイベントを渡さず、イベント配送完了後に終了処理へ移る
+        // （キーストローク処理中のメッセージループ再入を避ける）。
+        if chars.lowercased() == "q", !alt, !shift {
+            DispatchQueue.main.async { NSApp.terminate(nil) }
             return nil
         }
         switch chars {

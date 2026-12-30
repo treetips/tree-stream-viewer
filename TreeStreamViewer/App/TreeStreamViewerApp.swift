@@ -92,8 +92,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
                                                name: NSWindow.willCloseNotification, object: nil)
         for window in NSApp.windows {
-            applyMainWindowStyle(to: window)
-            restoreWindowFrameIfNeeded(to: window)
+            // ウィンドウ生成中の styleMask 変更で落ちることがあるため、適用を次サイクルへ遅らせる。
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.applyMainWindowStyle(to: window)
+                self.restoreWindowFrameIfNeeded(to: window)
+            }
         }
         let vm = viewModel
         let monitor = ShortcutMonitor(actions: .init(
