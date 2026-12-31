@@ -743,6 +743,117 @@ nonisolated public enum PaneScripts {
         """
     }
 
+    /// YouTubeの画質を表示幅に応じて制限するスクリプト（試作）。
+    /// 設定された3段階（表示幅の上限と解像度の上限）に従い、区分内の画質へ制限する。最上段の上限以上の幅では自動へ戻す。
+    /// 画質を上げる方向の切替には各境界から100pxの余裕を持たせ、境界付近の往復を防ぐ。
+    /// 切替はサイズ区分が変わったときに限って行い、30秒のクールダウンを置く。切替後に15秒で目標画質にならなければ自動へ戻し、その動画では以後切り替えない（非表示などで確認できない間は検証期限を止める）。設定の変更や再有効化では失敗記録とクールダウンを解除し、変更を即時に反映する。
+    public static func autoQualityScript(enabled: Bool, tiers: [AutoQualityTier]) -> String {
+        let enabledFlag = enabled ? "true" : "false"
+        let tierObjects: [[String: Any]] = tiers.map { ["maxWidth": $0.maxWidth, "quality": $0.quality] }
+        let tiersJSON = (try? JSONSerialization.data(withJSONObject: tierObjects))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        return """
+        (() => {
+          const enabled = \(enabledFlag);
+          let tiers = \(tiersJSON);
+          let tiersKey = JSON.stringify(tiers);
+          if (window.__tsvAutoQualityAPI) { window.__tsvAutoQualityAPI.update(enabled, tiers); return; }
+          const isYouTube = /(^|\\.)youtube\\.com$/.test(location.hostname) || /(^|\\.)youtu\\.be$/.test(location.hostname);
+          const COOLDOWN_MS = 30000;
+          const VERIFY_MS = 15000;
+          const order = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
+          let desired = enabled;
+          let timer = null;
+          let lastSwitchAt = 0;
+          let lastApplied = null;
+          let rangeApplied = false;
+          let lastVideoKey = null;
+          let pending = null;
+          const failedKeys = new Set();
+          const findPlayer = () => document.getElementById('movie_player') || document.querySelector('#shorts-player');
+          const pickQuality = (preferred, available) => {
+            if (!available || !available.length) return preferred;
+            if (available.indexOf(preferred) >= 0) return preferred;
+            const pIndex = order.indexOf(preferred);
+            for (let i = pIndex + 1; i < order.length; i++) { if (available.indexOf(order[i]) >= 0) return order[i]; }
+            return null;
+          };
+          const targetForWidth = (w, current) => {
+            const foundIndex = tiers.findIndex((t) => w < t.maxWidth);
+            const rawIndex = foundIndex < 0 ? tiers.length : foundIndex;
+            const currentIndex = tiers.findIndex((t) => t.quality === current);
+            if (currentIndex < 0) return rawIndex === tiers.length ? null : tiers[rawIndex].quality;
+            if (rawIndex <= currentIndex) return tiers[rawIndex].quality;
+            let allowed = currentIndex;
+            while (allowed < tiers.length && w >= tiers[allowed].maxWidth + 100) allowed++;
+            const resultIndex = Math.min(rawIndex, allowed);
+            return resultIndex === tiers.length ? null : tiers[resultIndex].quality;
+          };
+          const restoreAuto = (player) => { try { if (player.setPlaybackQualityRange) player.setPlaybackQualityRange('auto', 'highres'); else if (player.setPlaybackQuality) player.setPlaybackQuality('default'); } catch (e) {} };
+          const pausePending = () => { if (pending && !pending.pausedAt) pending.pausedAt = Date.now(); };
+          const resumePending = () => { if (pending && pending.pausedAt) { pending.deadline += Date.now() - pending.pausedAt; pending.pausedAt = null; } };
+          const apply = () => {
+            if (!desired || !isYouTube || document.hidden) { pausePending(); return; }
+            try {
+              const player = findPlayer();
+              if (!player || !(player.clientWidth > 0) || !player.setPlaybackQualityRange) { pausePending(); return; }
+              const videoEl = player.querySelector ? player.querySelector('video') : null;
+              if (!videoEl || videoEl.readyState < 1 || !videoEl.currentSrc) { pausePending(); return; }
+              const key = videoEl.currentSrc;
+              if (key !== lastVideoKey) { const hadRange = rangeApplied; lastVideoKey = key; lastApplied = null; pending = null; rangeApplied = false; if (hadRange) restoreAuto(player); }
+              if (failedKeys.has(key)) return;
+              resumePending();
+              const now = Date.now();
+              if (pending) {
+                const q = player.getPlaybackQuality ? player.getPlaybackQuality() : null;
+                const qIndex = q ? order.indexOf(q) : -1;
+                const pIndex = order.indexOf(pending.label);
+                if (q === pending.label || (qIndex > pIndex && pIndex >= 0)) { pending = null; }
+                else if (now >= pending.deadline) { failedKeys.add(key); pending = null; lastApplied = null; rangeApplied = false; restoreAuto(player); return; }
+                else return;
+              }
+              const target = targetForWidth(player.clientWidth, lastApplied);
+              if (target === null) {
+                if (!rangeApplied) return;
+                if (now - lastSwitchAt < COOLDOWN_MS) return;
+                restoreAuto(player); rangeApplied = false; lastApplied = null; lastSwitchAt = now; return;
+              }
+              if (target === lastApplied) return;
+              if (now - lastSwitchAt < COOLDOWN_MS) return;
+              const levels = player.getAvailableQualityLevels ? player.getAvailableQualityLevels() : null;
+              const label = pickQuality(target, levels);
+              if (!label || label === lastApplied) return;
+              player.setPlaybackQualityRange(label, label);
+              lastApplied = label;
+              rangeApplied = true;
+              lastSwitchAt = now;
+              pending = { label: label, deadline: now + VERIFY_MS };
+            } catch (e) {}
+          };
+          const update = (next, nextTiers) => {
+            const wasDesired = desired;
+            desired = !!next;
+            if (Array.isArray(nextTiers) && nextTiers.length) {
+              const key = JSON.stringify(nextTiers);
+              if (key !== tiersKey) { tiers = nextTiers; tiersKey = key; lastApplied = null; pending = null; failedKeys.clear(); lastSwitchAt = 0; }
+            }
+            if (!desired) {
+              if (timer !== null && typeof clearInterval === 'function') { clearInterval(timer); timer = null; }
+              if (rangeApplied) { try { const player = findPlayer(); if (player) restoreAuto(player); } catch (e) {} rangeApplied = false; }
+              lastApplied = null;
+              pending = null;
+              return;
+            }
+            if (!wasDesired) { failedKeys.clear(); lastSwitchAt = 0; }
+            if (timer === null) timer = setInterval(apply, 1000);
+            apply();
+          };
+          window.__tsvAutoQualityAPI = { update: update, apply: apply, targetForWidth: targetForWidth, pickQuality: pickQuality };
+          update(desired);
+        })()
+        """
+    }
+
     /// ユーザーCSSを適用するスクリプト。正規表現に一致する有効なエントリだけを style 要素として差し込む。
     /// SPA遷移時はURLの変化を監視して付け外しを追従する。
     public static func userCSSScript(styles: [UserCSSStyle]) -> String {

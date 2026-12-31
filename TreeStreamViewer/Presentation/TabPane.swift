@@ -41,6 +41,16 @@ public final class TabPane: ObservableObject, Identifiable {
         didSet { applyMuted() }
     }
 
+    /// タブの表示幅に応じてYouTube画質を制限するか（ViewModelから設定される）。
+    public var youtubeAutoQualityEnabled: Bool = false {
+        didSet { applyAutoQuality() }
+    }
+
+    /// 画質自動調整の3段階（表示幅の上限と解像度の上限。ViewModelから設定される）。
+    public var autoQualityTiers: [AutoQualityTier] = AutoQualityTier.defaults {
+        didSet { applyAutoQuality() }
+    }
+
     /// このペインへ適用するユーザーCSS一覧（ViewModelから設定される）。
     public var userCSSStyles: [UserCSSStyle] = []
 
@@ -57,6 +67,7 @@ public final class TabPane: ObservableObject, Identifiable {
     /// ページ内検索の入力欄にフォーカスがあるか。
     public var isFindFieldFocused: Bool = false
     private var findDebounceTask: Task<Void, Never>?
+    private var autoQualityApplyTask: Task<Void, Never>?
 
     /// ページ内クリックでアクティブ化されたときに呼ばれる。
     public var onActivate: (() -> Void)?
@@ -103,8 +114,9 @@ public final class TabPane: ObservableObject, Identifiable {
                 PaneScripts.mediaGateScript,
                 PaneScripts.playbackMaintenanceScript,
                 PaneScripts.userCSSScript(styles: userCSSStyles),
+                PaneScripts.autoQualityScript(enabled: youtubeAutoQualityEnabled, tiers: autoQualityTiers),
             ],
-            mainFrameOnly: [false, false, true, true, true])
+            mainFrameOnly: [false, false, true, true, true, true])
     }
 
     func updateTitle(_ value: String) {
@@ -334,6 +346,7 @@ public final class TabPane: ObservableObject, Identifiable {
         browserView.setAudioMuted(isMuted)
         evaluateMediaPolicy(on: browserView)
         evaluateUserCSS(on: browserView)
+        evaluateAutoQuality(on: browserView)
         if isPlaybackSuspended {
             browserView.executeJavaScript(PaneScripts.playbackSuspensionScript(suspended: true))
         }
@@ -364,6 +377,24 @@ public final class TabPane: ObservableObject, Identifiable {
 
     private func evaluateUserCSS(on browserView: TSVCefBrowserView) {
         let script = PaneScripts.userCSSScript(styles: userCSSStyles)
+        browserView.executeJavaScript(script)
+    }
+
+    /// 現在の画質自動調整の設定をページへ再適用する。境界ドラッグのような連続変更はまとめて1回だけ適用する。
+    public func applyAutoQuality() {
+        guard browserView != nil else { return }
+        autoQualityApplyTask?.cancel()
+        autoQualityApplyTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, let self, let browserView = self.browserView else { return }
+            // 次回の読み込みでも現在の設定が注入されるようスクリプトを更新する。
+            self.updateDocumentStartScripts()
+            self.evaluateAutoQuality(on: browserView)
+        }
+    }
+
+    private func evaluateAutoQuality(on browserView: TSVCefBrowserView) {
+        let script = PaneScripts.autoQualityScript(enabled: youtubeAutoQualityEnabled, tiers: autoQualityTiers)
         browserView.executeJavaScript(script)
     }
 }
