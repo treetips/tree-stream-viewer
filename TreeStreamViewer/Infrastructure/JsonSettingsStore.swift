@@ -32,6 +32,8 @@ nonisolated public final class JsonSettingsStore: SettingsStore {
             windowBorderEnabled: settings.windowBorderEnabled,
             hoverPreviewEnabled: settings.hoverPreviewEnabled,
             hoverPreviewAudioEnabled: settings.hoverPreviewAudioEnabled,
+            youtubeAutoQualityEnabled: settings.youtubeAutoQualityEnabled,
+            autoQualityTiers: normalizedAutoQualityTiers(settings.autoQualityTiers),
             subtabColumns: clampedSubtabColumns(settings.subtabColumns),
             glassEnabled: settings.glassEnabled,
             glassStyleIndex: (0...3).contains(settings.glassStyleIndex) ? settings.glassStyleIndex : 1,

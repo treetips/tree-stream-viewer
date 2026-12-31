@@ -43,6 +43,61 @@ nonisolated public enum AppLanguage: Equatable {
         }
     }
 }
+/// 画質自動調整の1段階。表示幅が上限未満のタブへ適用する解像度の上限を表す。
+nonisolated public struct AutoQualityTier: Codable, Equatable, Sendable {
+    /// この画質を適用する表示幅の上限（px）。
+    public var maxWidth: Int
+    /// YouTubeの画質ラベル（`small` は240p、`medium` は360p、`large` は480p、`hd720` は720p）。
+    public var quality: String
+
+    public init(maxWidth: Int, quality: String) {
+        self.maxWidth = maxWidth
+        self.quality = quality
+    }
+
+    /// 設定画面で選べる画質ラベル（低画質から高画質の順）。
+    public static let qualityOptions = ["tiny", "small", "medium", "large", "hd720", "hd1080", "hd1440", "hd2160", "highres"]
+
+    /// 既定の4段階（300px未満で144p以下、450px未満で240p以下、650px未満で360p以下、800px未満で480p以下）。
+    public static var defaults: [AutoQualityTier] {
+        [AutoQualityTier(maxWidth: 300, quality: "tiny"),
+         AutoQualityTier(maxWidth: 450, quality: "small"),
+         AutoQualityTier(maxWidth: 650, quality: "medium"),
+         AutoQualityTier(maxWidth: 800, quality: "large")]
+    }
+
+    /// 画質ラベルの表示名（240pなど）。
+    public static func displayName(for quality: String) -> String {
+        switch quality {
+        case "tiny": return "144p"
+        case "small": return "240p"
+        case "medium": return "360p"
+        case "large": return "480p"
+        case "hd720": return "720p"
+        case "hd1080": return "1080p"
+        case "hd1440": return "1440p"
+        case "hd2160": return "2160p"
+        case "highres": return String(localized: "最高画質")
+        default: return quality
+        }
+    }
+}
+
+/// 画質の4段階を保存・適用できる形へ正規化する。不足分は既定で補い、幅は100〜3000pxに収めて厳密に増加させる。
+nonisolated public func normalizedAutoQualityTiers(_ tiers: [AutoQualityTier]) -> [AutoQualityTier] {
+    let defaults = AutoQualityTier.defaults
+    var result: [AutoQualityTier] = []
+    var previousWidth = 0
+    for index in 0..<defaults.count {
+        let source = index < tiers.count ? tiers[index] : defaults[index]
+        let quality = AutoQualityTier.qualityOptions.contains(source.quality) ? source.quality : defaults[index].quality
+        let width = min(max(min(max(source.maxWidth, 100), 3000), previousWidth + 1), 3000 - (defaults.count - 1 - index))
+        result.append(AutoQualityTier(maxWidth: width, quality: quality))
+        previousWidth = width
+    }
+    return result
+}
+
 /// 起動時に復元するウィンドウの位置と大きさ。座標は AppKit のグローバル座標（左下原点）。
 nonisolated public struct WindowGeometry: Codable, Equatable, Sendable {
     /// 表示していたディスプレイの CGDirectDisplayID。
@@ -73,6 +128,10 @@ nonisolated public struct AppSettings: Codable, Equatable {
     public var hoverPreviewEnabled: Bool
     /// ホバー時の動画プレビューで音声を再生するか。
     public var hoverPreviewAudioEnabled: Bool
+    /// タブの表示幅に応じてYouTubeの画質を自動調整するか。
+    public var youtubeAutoQualityEnabled: Bool
+    /// 画質自動調整の3段階（表示幅の上限と解像度の上限）。
+    public var autoQualityTiers: [AutoQualityTier]
     /// サブタブが横に何個並んだら改行するか。
     public var subtabColumns: Int
     /// Liquid Glass を有効にするか。無効時は macOS 26 未満と同じ Material に落とす。
@@ -99,6 +158,8 @@ nonisolated public struct AppSettings: Codable, Equatable {
     public init(pinnedURLs: [String] = [], appearanceIndex: Int = 0, fontSizeIndex: Int = 1, languageIndex: Int = 1,
                 windowBorderEnabled: Bool = true,
                 hoverPreviewEnabled: Bool = true, hoverPreviewAudioEnabled: Bool = false,
+                youtubeAutoQualityEnabled: Bool = false,
+                autoQualityTiers: [AutoQualityTier] = AutoQualityTier.defaults,
                 subtabColumns: Int = defaultSubtabColumns,
                 glassEnabled: Bool = true,
                 glassStyleIndex: Int = 1,
@@ -117,6 +178,8 @@ nonisolated public struct AppSettings: Codable, Equatable {
         self.windowBorderEnabled = windowBorderEnabled
         self.hoverPreviewEnabled = hoverPreviewEnabled
         self.hoverPreviewAudioEnabled = hoverPreviewAudioEnabled
+        self.youtubeAutoQualityEnabled = youtubeAutoQualityEnabled
+        self.autoQualityTiers = normalizedAutoQualityTiers(autoQualityTiers)
         self.subtabColumns = subtabColumns
         self.glassEnabled = glassEnabled
         self.glassStyleIndex = glassStyleIndex
@@ -141,6 +204,8 @@ nonisolated public struct AppSettings: Codable, Equatable {
         case windowBorderEnabled = "window_border_enabled"
         case hoverPreviewEnabled = "hover_preview_enabled"
         case hoverPreviewAudioEnabled = "hover_preview_audio_enabled"
+        case youtubeAutoQualityEnabled = "youtube_auto_quality_enabled"
+        case autoQualityTiers = "auto_quality_tiers"
         case subtabColumns = "subtab_columns"
         case glassEnabled = "glass_enabled"
         case glassStyleIndex = "glass_style_index"
@@ -163,6 +228,8 @@ nonisolated public struct AppSettings: Codable, Equatable {
         windowBorderEnabled = try c.decodeIfPresent(Bool.self, forKey: .windowBorderEnabled) ?? true
         hoverPreviewEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewEnabled) ?? true
         hoverPreviewAudioEnabled = try c.decodeIfPresent(Bool.self, forKey: .hoverPreviewAudioEnabled) ?? false
+        youtubeAutoQualityEnabled = try c.decodeIfPresent(Bool.self, forKey: .youtubeAutoQualityEnabled) ?? false
+        autoQualityTiers = normalizedAutoQualityTiers(try c.decodeIfPresent([AutoQualityTier].self, forKey: .autoQualityTiers) ?? AutoQualityTier.defaults)
         subtabColumns = try c.decodeIfPresent(Int.self, forKey: .subtabColumns) ?? defaultSubtabColumns
         glassEnabled = try c.decodeIfPresent(Bool.self, forKey: .glassEnabled) ?? true
         glassStyleIndex = try c.decodeIfPresent(Int.self, forKey: .glassStyleIndex) ?? 1

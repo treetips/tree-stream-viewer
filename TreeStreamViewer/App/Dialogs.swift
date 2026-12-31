@@ -797,6 +797,21 @@ public struct SettingsDialog: View {
                         set: { viewModel.autoRatingIntervalMinutes = $0 }))
                     .disabled(viewModel.autoRatingSelection == 0)
                     automationNote(.開いている全てのタブで自動的に評価をクリックします)
+                    Divider().padding(.horizontal, 16)
+                    settingsRow(label: .タブのサイズに応じて画質を自動調整) {
+                        Toggle("", isOn: Binding(
+                            get: { viewModel.youtubeAutoQualityEnabled },
+                            set: { viewModel.youtubeAutoQualityEnabled = $0 }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+                    AutoQualityBoundaryGrid(
+                        tiers: viewModel.settings.autoQualityTiers,
+                        maxWidthBinding: { index in viewModel.autoQualityTierMaxWidthBinding(at: index) },
+                        qualityBinding: { index in viewModel.autoQualityTierQualityBinding(at: index) })
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    automationNote(.小さなタブでは画質を自動で下げ大きく表示すると自動に戻ります)
                 }
             }
         }
@@ -827,6 +842,167 @@ public struct SettingsDialog: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .frame(width: 150)
+            }
+        }
+    }
+
+    /// 画質自動調整の段階を1行ずつ編集する試作。プルダウンを左端、数値欄を右端に置き、スライダーを残りの幅いっぱいに広げる。段階ごとの幅は持たず共有の境界値だけを編集するため、右に動かした境界が次段階の始まりと数値に連動し、順序の矛盾が起きない。
+    private struct AutoQualityBoundaryGrid: View {
+        let tiers: [AutoQualityTier]
+        let maxWidthBinding: (Int) -> Binding<Int>
+        let qualityBinding: (Int) -> Binding<String>
+
+        /// ドラッグや数値入力で境界を動かせる最小間隔（px）。
+        private let minGap = 50
+        /// 区間バーの軸の右端。最後の境界より少し広く取る。
+        private var axisMax: Int { max(1000, (tiers.last?.maxWidth ?? 800) + 200) }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(tiers.enumerated()), id: \.offset) { index, tier in
+                    let hasNext = index + 1 < tiers.count
+                    // 隣の境界と近すぎる場合は上限が下限を下回りうるため、現在の値を範囲に含めて反転を防ぐ。
+                    let lower = min(index == 0 ? 100 : tiers[index - 1].maxWidth + minGap, tier.maxWidth)
+                    let dragUpper = max(hasNext ? tiers[index + 1].maxWidth - minGap : axisMax - minGap, tier.maxWidth)
+                    let fieldUpper = max(hasNext ? tiers[index + 1].maxWidth - minGap : 3000, tier.maxWidth)
+                    HStack(spacing: 12) {
+                        Picker("", selection: qualityBinding(index)) {
+                            ForEach(AutoQualityTier.qualityOptions, id: \.self) { option in
+                                Text(verbatim: AutoQualityTier.displayName(for: option)).tag(option)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 92)
+                        AutoQualitySegmentBar(
+                            minWidth: index == 0 ? 0 : tiers[index - 1].maxWidth,
+                            maxWidthValue: tier.maxWidth,
+                            axisMax: axisMax,
+                            lowerLimit: lower,
+                            upperLimit: dragUpper,
+                            onBoundaryChange: { maxWidthBinding(index).wrappedValue = $0 })
+                        .frame(maxWidth: .infinity)
+                        AutoQualityBoundaryField(
+                            value: maxWidthBinding(index),
+                            lowerLimit: lower,
+                            upperLimit: fieldUpper)
+                    }
+                }
+                HStack(spacing: 12) {
+                    Text(LocalizedStringResource("自動（制限なし）"))
+                        .font(.callout)
+                        .frame(width: 92, alignment: .leading)
+                    AutoQualitySegmentBar(
+                        minWidth: tiers.last?.maxWidth ?? 0,
+                        maxWidthValue: axisMax,
+                        axisMax: axisMax,
+                        lowerLimit: 0,
+                        upperLimit: 0,
+                        onBoundaryChange: nil)
+                    .frame(maxWidth: .infinity)
+                    Text("\(tiers.last?.maxWidth ?? 0)px以上")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 76, alignment: .leading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// 1段階の表示幅区間を軸上の帯として描く試作。右端のハンドルをドラッグすると共有の境界値が変わり、次段階の始まりに連動する。
+    private struct AutoQualitySegmentBar: View {
+        let minWidth: Int
+        let maxWidthValue: Int
+        let axisMax: Int
+        let lowerLimit: Int
+        let upperLimit: Int
+        var onBoundaryChange: ((Int) -> Void)?
+        /// ドラッグ時の1ティック（px刻み）。
+        private let tickStep = 10
+        @State private var dragStartBoundary: Int?
+        /// ドラッグ開始時の軸右端。最下段のドラッグ中に軸が伸びてハンドルが遅れないよう固定する。
+        @State private var dragAxisMax: Int?
+
+        var body: some View {
+            GeometryReader { proxy in
+                let barWidth = proxy.size.width
+                let axis = dragAxisMax ?? axisMax
+                let startX = CGFloat(minWidth) / CGFloat(axis) * barWidth
+                let endX = CGFloat(maxWidthValue) / CGFloat(axis) * barWidth
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color.secondary.opacity(0.25))
+                        .frame(width: max(0, endX - startX), height: 14)
+                        .offset(x: startX)
+                    if onBoundaryChange != nil {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 14, height: 14)
+                            .offset(x: endX - 7)
+                            .gesture(dragGesture(barWidth: barWidth))
+                            .help(LocalizedStringKey("ドラッグで境界を変更（10px刻み）"))
+                    }
+                }
+            }
+            .frame(height: 18)
+        }
+
+        private func dragGesture(barWidth: CGFloat) -> some Gesture {
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    guard let onBoundaryChange else { return }
+                    if dragStartBoundary == nil { dragStartBoundary = maxWidthValue; dragAxisMax = axisMax }
+                    let start = dragStartBoundary ?? maxWidthValue
+                    let delta = Int(value.translation.width / max(barWidth, 1) * CGFloat(dragAxisMax ?? axisMax))
+                    let rawCandidate = min(max(start + delta, lowerLimit), upperLimit)
+                    let snapped = (rawCandidate + tickStep / 2) / tickStep * tickStep
+                    let candidate = min(max(snapped, lowerLimit), upperLimit)
+                    if candidate != maxWidthValue {
+                        onBoundaryChange(candidate)
+                    }
+                }
+                .onEnded { _ in dragStartBoundary = nil; dragAxisMax = nil }
+        }
+    }
+
+    /// 共有の境界値を数値で編集する欄。隣の境界との最小間隔の内側だけを設定へ反映し、範囲外はフォーカスを外すと元の値に戻る。
+    private struct AutoQualityBoundaryField: View {
+        @Binding var value: Int
+        let lowerLimit: Int
+        let upperLimit: Int
+        @State private var widthText: String = ""
+        @FocusState private var isWidthFocused: Bool
+
+        var body: some View {
+            HStack(spacing: 4) {
+                TextField("", text: $widthText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 56)
+                    .focused($isWidthFocused)
+                    .onChange(of: widthText) { _, newValue in
+                        let digits = String(newValue.filter { "0123456789".contains($0) })
+                        if digits != newValue {
+                            widthText = digits
+                            return
+                        }
+                        if let newValueInt = Int(digits), newValueInt >= lowerLimit, newValueInt <= upperLimit, newValueInt != value {
+                            value = newValueInt
+                        }
+                    }
+                    .onChange(of: isWidthFocused) { _, focused in
+                        if !focused {
+                            widthText = String(value)
+                        }
+                    }
+                Text(verbatim: "px")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .onAppear { widthText = String(value) }
+            .onChange(of: value) { _, newValue in
+                if !isWidthFocused {
+                    widthText = String(newValue)
+                }
             }
         }
     }

@@ -1772,6 +1772,182 @@
         }
       }
     },
+    "タブのサイズに応じて画質を自動調整": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-adjust Quality by Tab Size"
+          }
+        }
+      }
+    },
+    "小さなタブでは画質を自動で下げ大きく表示すると自動に戻ります": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lowers quality in small tabs and restores automatic quality when enlarged"
+          }
+        }
+      }
+    },
+    "240p以下": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "240p or lower"
+          }
+        }
+      }
+    },
+    "幅480px未満": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Under 480px wide"
+          }
+        }
+      }
+    },
+    "360p以下": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "360p or lower"
+          }
+        }
+      }
+    },
+    "幅480px以上800px未満": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "480-799px wide"
+          }
+        }
+      }
+    },
+    "480p以下": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "480p or lower"
+          }
+        }
+      }
+    },
+    "幅800px以上1200px未満": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "800-1,199px wide"
+          }
+        }
+      }
+    },
+    "自動（制限なし）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic (no cap)"
+          }
+        }
+      }
+    },
+    "最高画質": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highest Quality"
+          }
+        }
+      }
+    },
+    "ドラッグで境界を変更（10px刻み）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to change the boundary (10px steps)"
+          }
+        }
+      }
+    },
+    "%lldpx以上": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldpx or more"
+          }
+        }
+      }
+    },
+    "幅1200px以上": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1,200px wide or wider"
+          }
+        }
+      }
+    },
+    "低画質": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low Quality"
+          }
+        }
+      }
+    },
+    "中画質": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium Quality"
+          }
+        }
+      }
+    },
+    "高画質": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High Quality"
+          }
+        }
+      }
+    },
     "監視間隔": {
       "extractionState": "manual",
       "localizations": {

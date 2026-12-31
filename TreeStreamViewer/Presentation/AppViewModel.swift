@@ -103,6 +103,7 @@ public final class AppViewModel: ObservableObject {
     private var paneSubscriptions: [PaneId: AnyCancellable] = [:]
     private var updateControllerSubscription: AnyCancellable?
     private var autoRatingTask: Task<Void, Never>?
+    private var autoQualitySaveTask: Task<Void, Never>?
 
     public init(settingsStore: any SettingsStore, appUpdater: any AppUpdater, sessionStore: any SessionStore, userCSSStore: any UserCSSStore) {
         self.settingsStore = settingsStore
@@ -351,6 +352,88 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
+    /// タブの表示幅に応じてYouTube画質を自動調整するか。
+    public var youtubeAutoQualityEnabled: Bool {
+        get { settings.youtubeAutoQualityEnabled }
+        set {
+            settings.youtubeAutoQualityEnabled = newValue
+            saveSettings()
+            for pane in panes {
+                pane.youtubeAutoQualityEnabled = newValue
+            }
+        }
+    }
+
+    /// 画質自動調整の段階（0が最小幅・低画質、3が最大幅・高画質）。
+    public var autoQualityTier1MaxWidth: Int {
+        get { settings.autoQualityTiers[0].maxWidth }
+        set { updateAutoQualityTier(index: 0) { $0.maxWidth = newValue } }
+    }
+
+    public var autoQualityTier1Quality: String {
+        get { settings.autoQualityTiers[0].quality }
+        set { updateAutoQualityTier(index: 0) { $0.quality = newValue } }
+    }
+
+    public var autoQualityTier2MaxWidth: Int {
+        get { settings.autoQualityTiers[1].maxWidth }
+        set { updateAutoQualityTier(index: 1) { $0.maxWidth = newValue } }
+    }
+
+    public var autoQualityTier2Quality: String {
+        get { settings.autoQualityTiers[1].quality }
+        set { updateAutoQualityTier(index: 1) { $0.quality = newValue } }
+    }
+
+    public var autoQualityTier3MaxWidth: Int {
+        get { settings.autoQualityTiers[2].maxWidth }
+        set { updateAutoQualityTier(index: 2) { $0.maxWidth = newValue } }
+    }
+
+    public var autoQualityTier3Quality: String {
+        get { settings.autoQualityTiers[2].quality }
+        set { updateAutoQualityTier(index: 2) { $0.quality = newValue } }
+    }
+
+    /// 任意の段階の上限幅への束縛（グリッド表示用）。
+    public func autoQualityTierMaxWidthBinding(at index: Int) -> Binding<Int> {
+        Binding(
+            get: { self.settings.autoQualityTiers[index].maxWidth },
+            set: { newValue in
+                self.updateAutoQualityTier(index: index) { tier in tier.maxWidth = newValue }
+            })
+    }
+
+    /// 任意の段階の画質への束縛（グリッド表示用）。
+    public func autoQualityTierQualityBinding(at index: Int) -> Binding<String> {
+        Binding(
+            get: { self.settings.autoQualityTiers[index].quality },
+            set: { newValue in
+                self.updateAutoQualityTier(index: index) { tier in tier.quality = newValue }
+            })
+    }
+
+    /// 画質の1段階を変更して正規化し、全ペインへ伝える。
+    private func updateAutoQualityTier(index: Int, mutate: (inout AutoQualityTier) -> Void) {
+        var tiers = settings.autoQualityTiers
+        mutate(&tiers[index])
+        settings.autoQualityTiers = normalizedAutoQualityTiers(tiers)
+        scheduleAutoQualitySave()
+        for pane in panes {
+            pane.autoQualityTiers = settings.autoQualityTiers
+        }
+    }
+
+    /// 画質設定の保存をまとめる（ドラッグや数値入力の連続変更で同期書き込みを繰り返さない）。
+    private func scheduleAutoQualitySave() {
+        autoQualitySaveTask?.cancel()
+        autoQualitySaveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            self?.saveSettings()
+        }
+    }
+
     /// ホバー再生の設定を全ペインへ伝える。
     private func propagateHoverSettings() {
         for pane in panes {
@@ -468,6 +551,9 @@ public final class AppViewModel: ObservableObject {
     public func persistSession() {
         sessionSaveTask?.cancel()
         userCSSSaveTask?.cancel()
+        autoQualitySaveTask?.cancel()
+        autoQualitySaveTask = nil
+        saveSettings()
         autoRatingTask?.cancel()
         nextAutoRatingAt = nil
         isAutoRatingRunning = false
@@ -519,6 +605,8 @@ public final class AppViewModel: ObservableObject {
         let pane = TabPane(id: id, initialURL: url, isPinned: isPinned)
         pane.hoverPreviewEnabled = settings.hoverPreviewEnabled
         pane.hoverPreviewAudioEnabled = settings.hoverPreviewAudioEnabled
+        pane.youtubeAutoQualityEnabled = settings.youtubeAutoQualityEnabled
+        pane.autoQualityTiers = settings.autoQualityTiers
         pane.userCSSStyles = userCSSStyles
         pane.onActivate = { [weak self] in
             self?.setActivePane(id, focus: false)
