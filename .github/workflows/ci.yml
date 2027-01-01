@@ -45,7 +45,8 @@ jobs:
             RANGE="${{ github.event.before }}..${{ github.sha }}"
           fi
           echo "diff range: $RANGE"
-          if git diff --name-only "$RANGE" | grep -Eq '^(TreeStreamViewer/|TreeStreamViewerTests/|assets/|TreeStreamViewer.xcodeproj/|\.xcode-version$|\.github/workflows/ci\.yml$|scripts/fetch-cef\.sh$|\.github/workflows/release\.yml$)'; then
+          CHANGED_FILES="$(git diff --name-only "$RANGE")"
+          if grep -Eq '^(TreeStreamViewer/|TreeStreamViewerTests/|assets/|TreeStreamViewer.xcodeproj/|\.xcode-version$|\.github/workflows/ci\.yml$|scripts/fetch-cef\.sh$|\.github/workflows/release\.yml$)' <<< "$CHANGED_FILES"; then
             echo "swift=true" >> "$GITHUB_OUTPUT"
           else
             echo "swift=false" >> "$GITHUB_OUTPUT"
@@ -70,14 +71,14 @@ jobs:
         run: |
           VERSION="$(cat .xcode-version)"
           echo "Required Xcode version: $VERSION"
-          ls -d /Applications/Xcode*.app
+          find /Applications -maxdepth 1 -name 'Xcode*.app' -type d
           PINNED="/Applications/Xcode_${VERSION}.app"
           if [[ -d "$PINNED" ]]; then
             echo "Using pinned Xcode: $PINNED"
             sudo xcode-select -s "$PINNED/Contents/Developer"
           else
             echo "::warning::Xcode ${VERSION} is not installed; falling back to the newest available Xcode."
-            LATEST="$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n1 || true)"
+            LATEST="$(find /Applications -maxdepth 1 -name 'Xcode_*.app' -type d | sort -V | tail -n1 || true)"
             if [[ -z "$LATEST" ]]; then
               LATEST="/Applications/Xcode.app"
             fi

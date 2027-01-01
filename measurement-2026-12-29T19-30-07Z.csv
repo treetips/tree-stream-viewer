@@ -1,0 +1,2 @@
+elapsed_s,iso,currentTime,duration,bufStart0,bufEndLast,behind_s,ahead_s,paused,muted,seeking,msType,appendCount,appendErrors,removeCount,removedSeconds,lastRemoveAgo_s,videoCount,cpu_pct,rss_mb,procs
+3,2026-12-29T19:30:10Z,0.00,-1.00,-1.00,-1.00,-1.00,-1.00,true,false,false,src:,0,0,0,0.0,-1,1,0.0,676,GPU#37769=0s WebContent#37770=0s Networking#37771=0s WebContent#37774=1s
