@@ -176,10 +176,14 @@ private struct TileResizeBoundary: Equatable {
 private struct TileResizeHandleView: View {
     let isVertical: Bool
     let isActive: Bool
+    /// ドラッグ開始時点の境界位置（タイル領域座標）。境界がカーソル位置へ追随するよう基準にする。
+    let boundaryPosition: CGFloat
     let onDragChanged: (CGSize) -> Void
     let onDragEnded: () -> Void
 
     @State private var isHovering = false
+    /// ドラッグ開始時に確定した境界位置。ドラッグ中に境界が動いて更新されても基準を変えない。
+    @State private var dragStartBoundaryPosition: CGFloat?
     /// 押し込み中のカーソル。nilは無し、falseは開いた手、trueは閉じた手。
     @State private var pushedGrabbing: Bool?
 
@@ -204,10 +208,21 @@ private struct TileResizeHandleView: View {
             }
         }
         .gesture(
-            // ハンドルはドラッグ中に境界と一緒に移動するため、移動量は全体座標で測る。
-            DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .onChanged { onDragChanged($0.translation) }
+            // ハンドルはドラッグ中に境界と一緒に移動するため、タイル領域の絶対座標で測り、
+            // 境界がクリック位置（カーソル）からずれないようにする。
+            DragGesture(minimumDistance: 0, coordinateSpace: .named("tileResize"))
+                .onChanged { value in
+                    if dragStartBoundaryPosition == nil {
+                        dragStartBoundaryPosition = boundaryPosition
+                    }
+                    guard let startBoundary = dragStartBoundaryPosition else { return }
+                    let offset = (isVertical ? value.location.x : value.location.y) - startBoundary
+                    onDragChanged(isVertical
+                        ? CGSize(width: offset, height: value.translation.height)
+                        : CGSize(width: value.translation.width, height: offset))
+                }
                 .onEnded { _ in
+                    dragStartBoundaryPosition = nil
                     onDragEnded()
                     syncCursor()
                 }
@@ -1156,6 +1171,7 @@ public struct AppView: View {
             TileResizeHandleView(
                 isVertical: true,
                 isActive: activeTileResizeBoundary == TileResizeBoundary(axis: .column, index: index),
+                boundaryPosition: boundaryX,
                 onDragChanged: { translation in
                     updateTileColumnWeights(
                         boundary: index, translationX: translation.width,
@@ -1176,6 +1192,7 @@ public struct AppView: View {
                 TileResizeHandleView(
                     isVertical: false,
                     isActive: activeTileResizeBoundary == TileResizeBoundary(axis: .row, index: index, column: columnIndex),
+                    boundaryPosition: boundaryY,
                     onDragChanged: { translation in
                         updateTileRowWeights(
                             column: columnIndex, boundary: index, translationY: translation.height,
@@ -1369,6 +1386,7 @@ public struct AppView: View {
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+                .coordinateSpace(name: "tileResize")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
