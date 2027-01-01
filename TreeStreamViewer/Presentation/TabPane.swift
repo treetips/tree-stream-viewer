@@ -68,6 +68,8 @@ public final class TabPane: ObservableObject, Identifiable {
     public var isFindFieldFocused: Bool = false
     private var findDebounceTask: Task<Void, Never>?
     private var autoQualityApplyTask: Task<Void, Never>?
+    /// 明示トリガーで適用を頼まれたが、まだページへ反映できていないかどうか。読み込み完了時に1回だけ反映する。
+    private var needsAutoQualityApply = false
 
     /// ページ内クリックでアクティブ化されたときに呼ばれる。
     public var onActivate: (() -> Void)?
@@ -114,7 +116,7 @@ public final class TabPane: ObservableObject, Identifiable {
                 PaneScripts.mediaGateScript,
                 PaneScripts.playbackMaintenanceScript,
                 PaneScripts.userCSSScript(styles: userCSSStyles),
-                PaneScripts.autoQualityScript(enabled: youtubeAutoQualityEnabled, tiers: autoQualityTiers),
+                PaneScripts.autoQualityScript(enabled: youtubeAutoQualityEnabled, tiers: autoQualityTiers, trigger: false),
             ],
             mainFrameOnly: [false, false, true, true, true, true])
     }
@@ -346,7 +348,14 @@ public final class TabPane: ObservableObject, Identifiable {
         browserView.setAudioMuted(isMuted)
         evaluateMediaPolicy(on: browserView)
         evaluateUserCSS(on: browserView)
-        evaluateAutoQuality(on: browserView)
+        // 読み込み完了自体はトリガーにしない。タブ追加など明示トリガーで保留された適用だけをここで反映する。
+        if needsAutoQualityApply {
+            needsAutoQualityApply = false
+            autoQualityApplyTask?.cancel()
+            autoQualityApplyTask = nil
+            updateDocumentStartScripts()
+            evaluateAutoQuality(on: browserView)
+        }
         if isPlaybackSuspended {
             browserView.executeJavaScript(PaneScripts.playbackSuspensionScript(suspended: true))
         }
@@ -380,13 +389,18 @@ public final class TabPane: ObservableObject, Identifiable {
         browserView.executeJavaScript(script)
     }
 
-    /// 現在の画質自動調整の設定をページへ再適用する。境界ドラッグのような連続変更はまとめて1回だけ適用する。
+    /// 現在の画質自動調整の設定をページへ再適用する。設定値の連続変更のような連続トリガーはまとめて1回だけ適用する。
+    /// ビューがまだ無いときは保留し、読み込み完了時に反映する（タブ追加時に新しいタブへ適用するため）。
     public func applyAutoQuality() {
+        needsAutoQualityApply = true
         guard browserView != nil else { return }
         autoQualityApplyTask?.cancel()
         autoQualityApplyTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled, let self, let browserView = self.browserView else { return }
+            // 読み込み中は適用しても遷移で破棄されるため、保留したまま読み込み完了時に反映させる。
+            guard !browserView.isLoading else { return }
+            self.needsAutoQualityApply = false
             // 次回の読み込みでも現在の設定が注入されるようスクリプトを更新する。
             self.updateDocumentStartScripts()
             self.evaluateAutoQuality(on: browserView)
@@ -394,7 +408,7 @@ public final class TabPane: ObservableObject, Identifiable {
     }
 
     private func evaluateAutoQuality(on browserView: TSVCefBrowserView) {
-        let script = PaneScripts.autoQualityScript(enabled: youtubeAutoQualityEnabled, tiers: autoQualityTiers)
+        let script = PaneScripts.autoQualityScript(enabled: youtubeAutoQualityEnabled, tiers: autoQualityTiers, trigger: true)
         browserView.executeJavaScript(script)
     }
 }

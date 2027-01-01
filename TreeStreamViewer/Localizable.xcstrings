@@ -1387,6 +1387,17 @@
         }
       }
     },
+    "再起動中です。しばらくお待ち下さい。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restarting… Please wait a moment."
+          }
+        }
+      }
+    },
     "今すぐ再起動": {
       "extractionState": "manual",
       "localizations": {

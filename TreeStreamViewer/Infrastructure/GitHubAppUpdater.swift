@@ -299,10 +299,10 @@ nonisolated public final class GitHubAppUpdater: AppUpdater, @unchecked Sendable
 
     /// 第1引数（$1）の PID が消えるまで待ってから第2引数（$2）のアプリを開くスクリプト。
     /// パスはシェル文字列へ埋め込まず位置パラメータで渡して引用符や空白の影響を防ぐ。
-    /// 万が一の残留に備えて待機は最大10秒で打ち切る。
+    /// 万が一の残留に備えて待機は最大20秒で打ち切る。
     static let relaunchScript = """
     n=0
-    while kill -0 "$1" 2>/dev/null && [ "$n" -lt 100 ]; do
+    while kill -0 "$1" 2>/dev/null && [ "$n" -lt 200 ]; do
       sleep 0.1
       n=$((n + 1))
     done

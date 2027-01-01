@@ -168,6 +168,8 @@ private struct TileResizeBoundary: Equatable {
 
     let axis: Axis
     let index: Int
+    /// 行の境界だけ列ごとに持つ対象列。列の境界では使わない。
+    var column: Int = 0
 }
 
 /// タイル間の境界をドラッグするための透明なハンドル。ホバーとドラッグ中に境界線とカーソルを示す。
@@ -249,10 +251,12 @@ public struct AppView: View {
     @State private var showingBulkActionMenu = false
     /// タイルの列ごとの幅の重み。件数が列数と合わない間は均等として扱う。
     @State private var tileColumnWeights: [Double] = []
-    /// タイルの行ごとの高さの重み。件数が行数と合わない間は均等として扱う。
-    @State private var tileRowWeights: [Double] = []
+    /// タイルの各列におけるセルごとの高さの重み（列ごとに独立）。列数やセル数と合わない間は均等として扱う。
+    @State private var tileRowWeightsPerColumn: [[Double]] = []
     @State private var tileColumnDragStartWeights: [Double]?
     @State private var tileRowDragStartWeights: [Double]?
+    /// 行ドラッグ中に調整している列。
+    @State private var tileRowDragColumn: Int?
     @State private var activeTileResizeBoundary: TileResizeBoundary?
     /// 初期化ボタンにマウスが乗っているかと、禁止カーソルを押し込んでいるか。
     @State private var isTileResetButtonHovering = false
@@ -299,13 +303,14 @@ public struct AppView: View {
                     Color.black.opacity(0.45).ignoresSafeArea()
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(.再起動しています)
+                        Text(.再起動中ですしばらくお待ち下さい)
                             .font(.body)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .liquidGlassBackground(in: Capsule(), interactive: false)
                 }
+                .contentShape(Rectangle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1044,11 +1049,11 @@ public struct AppView: View {
         let contentWidth: CGFloat
         let contentHeight: CGFloat
         let columnAvailable: CGFloat
-        let rowAvailable: CGFloat
         let columnWidths: [CGFloat]
-        let rowHeights: [CGFloat]
+        /// 列ごとのセル高さとセル上端位置（行の高さは列ごとに独立）。
+        let columnCellHeights: [[CGFloat]]
         let columnXs: [CGFloat]
-        let rowYs: [CGFloat]
+        let columnCellYs: [[CGFloat]]
     }
 
     /// カード間の間隔と外周のマージン。
@@ -1064,34 +1069,41 @@ public struct AppView: View {
         let layout = gridLayout(count: subPaneCount, columns: viewModel.subtabColumns)
         guard !layout.isEmpty else { return nil }
         let gap = tileGap
-        let rows = max(layout.map { $0.reduce(0) { $0 + $1.rowSpan } }.max() ?? 1, 1)
         let columnCount = layout.count
         let contentWidth = max(size.width - gap * 2, 0)
         let contentHeight = max(size.height - gap * 2, 0)
         let columnAvailable = max(contentWidth - gap * CGFloat(columnCount - 1), 0)
-        let rowAvailable = max(contentHeight - gap * CGFloat(rows - 1), 0)
         let columnWeights = normalizedGridWeights(tileColumnWeights, count: columnCount)
-        let rowWeights = normalizedGridWeights(tileRowWeights, count: rows)
         let columnWidths = gridTrackSizes(available: Double(contentWidth), gap: Double(gap), weights: columnWeights)
             .map { CGFloat($0) }
-        let rowHeights = gridTrackSizes(available: Double(contentHeight), gap: Double(gap), weights: rowWeights)
-            .map { CGFloat($0) }
+        // 高さは列ごとに独立させる。統合されたセル（rowSpan）は1つのセルとして扱い、その内部には境界を作らない。
+        let columnCellHeights: [[CGFloat]] = layout.enumerated().map { columnIndex, column in
+            let weights = normalizedGridWeights(
+                tileRowWeightsPerColumn.indices.contains(columnIndex) ? tileRowWeightsPerColumn[columnIndex] : [],
+                count: column.count)
+            return gridTrackSizes(available: Double(contentHeight), gap: Double(gap), weights: weights)
+                .map { CGFloat($0) }
+        }
         var columnXs: [CGFloat] = []
         var x = gap
         for width in columnWidths {
             columnXs.append(x)
             x += width + gap
         }
-        var rowYs: [CGFloat] = []
-        var y = gap
-        for height in rowHeights {
-            rowYs.append(y)
-            y += height + gap
+        let columnCellYs: [[CGFloat]] = columnCellHeights.map { heights in
+            var ys: [CGFloat] = []
+            var y = gap
+            for height in heights {
+                ys.append(y)
+                y += height + gap
+            }
+            return ys
         }
         return TileGeometry(
             layout: layout, gap: gap, contentWidth: contentWidth, contentHeight: contentHeight,
-            columnAvailable: columnAvailable, rowAvailable: rowAvailable,
-            columnWidths: columnWidths, rowHeights: rowHeights, columnXs: columnXs, rowYs: rowYs)
+            columnAvailable: columnAvailable,
+            columnWidths: columnWidths, columnCellHeights: columnCellHeights,
+            columnXs: columnXs, columnCellYs: columnCellYs)
     }
 
     private func panePlacements(in size: CGSize) -> [PaneId: PanePlacement] {
@@ -1105,18 +1117,17 @@ public struct AppView: View {
         let subPanes = viewModel.subtabs.compactMap { viewModel.pane(id: $0) }
         if let geometry = tileGeometry(in: size) {
             for (columnIndex, column) in geometry.layout.enumerated() {
-                var row = 0
-                for cell in column where subPanes.indices.contains(cell.tabIndex) {
+                for (cellIndex, cell) in column.enumerated() where subPanes.indices.contains(cell.tabIndex) {
+                    guard geometry.columnCellYs.indices.contains(columnIndex),
+                          geometry.columnCellYs[columnIndex].indices.contains(cellIndex),
+                          geometry.columnCellHeights[columnIndex].indices.contains(cellIndex) else { continue }
                     let pane = subPanes[cell.tabIndex]
-                    let spannedHeight = geometry.rowHeights[row..<min(row + cell.rowSpan, geometry.rowHeights.count)]
-                        .reduce(0, +)
                     naturalFrames[pane.id] = CGRect(
                         x: geometry.columnXs[columnIndex],
-                        y: geometry.rowYs[row],
+                        y: geometry.columnCellYs[columnIndex][cellIndex],
                         width: geometry.columnWidths[columnIndex],
-                        height: spannedHeight + geometry.gap * CGFloat(cell.rowSpan - 1)
+                        height: geometry.columnCellHeights[columnIndex][cellIndex]
                     )
-                    row += cell.rowSpan
                 }
             }
         }
@@ -1155,20 +1166,26 @@ public struct AppView: View {
             .frame(width: tileResizeHandleThickness, height: geometry.contentHeight)
             .position(x: boundaryX, y: geometry.gap + geometry.contentHeight / 2)
         }
-        ForEach(0..<max(geometry.rowHeights.count - 1, 0), id: \.self) { index in
-            let boundaryY = geometry.rowYs[index] + geometry.rowHeights[index] + geometry.gap / 2
-            TileResizeHandleView(
-                isVertical: false,
-                isActive: activeTileResizeBoundary == TileResizeBoundary(axis: .row, index: index),
-                onDragChanged: { translation in
-                    updateTileRowWeights(
-                        boundary: index, translationY: translation.height,
-                        available: geometry.rowAvailable, rowCount: geometry.rowHeights.count)
-                },
-                onDragEnded: { endTileRowDrag() }
-            )
-            .frame(width: geometry.contentWidth, height: tileResizeHandleThickness)
-            .position(x: geometry.gap + geometry.contentWidth / 2, y: boundaryY)
+        // 行の境界は列ごとに独立させる。1行全体ではなく対象列のセル間だけを掴む。
+        ForEach(Array(geometry.layout.enumerated()), id: \.offset) { columnIndex, column in
+            let heights = geometry.columnCellHeights.indices.contains(columnIndex) ? geometry.columnCellHeights[columnIndex] : []
+            let ys = geometry.columnCellYs.indices.contains(columnIndex) ? geometry.columnCellYs[columnIndex] : []
+            let available = max(geometry.contentHeight - geometry.gap * CGFloat(max(column.count - 1, 0)), 0)
+            ForEach(0..<max(heights.count - 1, 0), id: \.self) { index in
+                let boundaryY = ys[index] + heights[index] + geometry.gap / 2
+                TileResizeHandleView(
+                    isVertical: false,
+                    isActive: activeTileResizeBoundary == TileResizeBoundary(axis: .row, index: index, column: columnIndex),
+                    onDragChanged: { translation in
+                        updateTileRowWeights(
+                            column: columnIndex, boundary: index, translationY: translation.height,
+                            available: available, cellCount: column.count)
+                    },
+                    onDragEnded: { endTileRowDrag(column: columnIndex) }
+                )
+                .frame(width: geometry.columnWidths[columnIndex], height: tileResizeHandleThickness)
+                .position(x: geometry.columnXs[columnIndex] + geometry.columnWidths[columnIndex] / 2, y: boundaryY)
+            }
         }
     }
 
@@ -1179,17 +1196,29 @@ public struct AppView: View {
             let equal = 1.0 / Double(count)
             return normalizedGridWeights(weights, count: count).allSatisfy { abs($0 - equal) < 1e-9 }
         }
-        let columnCount = gridColumnCount(count: viewModel.subtabs.count, columns: viewModel.subtabColumns)
-        let rowCount = gridRowCount(count: viewModel.subtabs.count, columns: viewModel.subtabColumns)
-        return isEqualWeights(tileColumnWeights, count: columnCount)
-            && isEqualWeights(tileRowWeights, count: rowCount)
+        let layout = gridLayout(count: viewModel.subtabs.count, columns: viewModel.subtabColumns)
+        let columnsAreDefault = isEqualWeights(tileColumnWeights, count: layout.count)
+        let rowsAreDefault = layout.enumerated().allSatisfy { columnIndex, column in
+            isEqualWeights(
+                tileRowWeightsPerColumn.indices.contains(columnIndex) ? tileRowWeightsPerColumn[columnIndex] : [],
+                count: column.count)
+        }
+        return columnsAreDefault && rowsAreDefault
+    }
+
+    /// 列ごとの現在の行重み。範囲外や不足時は均等として扱う。
+    private func tileRowWeightsColumn(_ column: Int, cellCount: Int) -> [Double] {
+        normalizedGridWeights(
+            tileRowWeightsPerColumn.indices.contains(column) ? tileRowWeightsPerColumn[column] : [],
+            count: cellCount)
     }
 
     private func resetTileSizes() {
         tileColumnWeights = []
-        tileRowWeights = []
+        tileRowWeightsPerColumn = []
         tileColumnDragStartWeights = nil
         tileRowDragStartWeights = nil
+        tileRowDragColumn = nil
         activeTileResizeBoundary = nil
     }
 
@@ -1207,26 +1236,44 @@ public struct AppView: View {
     }
 
     private func endTileColumnDrag() {
+        let changed = tileWeightsChanged(tileColumnWeights, from: tileColumnDragStartWeights)
         tileColumnDragStartWeights = nil
         if activeTileResizeBoundary?.axis == .column { activeTileResizeBoundary = nil }
+        // 境界を動かしてタブの幅が変わったときだけ画質を再判断する。
+        if changed { viewModel.applyAutoQualityToAllPanes() }
     }
 
-    private func updateTileRowWeights(boundary: Int, translationY: CGFloat, available: CGFloat, rowCount: Int) {
-        guard available > 0, rowCount >= 2 else { return }
-        if tileRowDragStartWeights?.count != rowCount {
-            tileRowDragStartWeights = normalizedGridWeights(tileRowWeights, count: rowCount)
+    /// ドラッグ開始時の重みから現在の重みが変わったかどうか。
+    private func tileWeightsChanged(_ weights: [Double], from startWeights: [Double]?) -> Bool {
+        guard let startWeights, weights.count == startWeights.count else { return false }
+        return zip(weights, startWeights).contains { abs($0 - $1) > 1e-9 }
+    }
+
+    private func updateTileRowWeights(column: Int, boundary: Int, translationY: CGFloat, available: CGFloat, cellCount: Int) {
+        guard available > 0, cellCount >= 2 else { return }
+        if tileRowDragColumn != column || tileRowDragStartWeights?.count != cellCount {
+            tileRowDragStartWeights = tileRowWeightsColumn(column, cellCount: cellCount)
+            tileRowDragColumn = column
         }
         guard let startWeights = tileRowDragStartWeights else { return }
-        tileRowWeights = adjustedGridWeights(
+        while tileRowWeightsPerColumn.count <= column {
+            tileRowWeightsPerColumn.append([])
+        }
+        tileRowWeightsPerColumn[column] = adjustedGridWeights(
             startWeights, boundary: boundary,
             deltaFraction: Double(translationY / available),
             minimumFraction: Double(tileMinimumRowHeight / available))
-        activeTileResizeBoundary = TileResizeBoundary(axis: .row, index: boundary)
+        activeTileResizeBoundary = TileResizeBoundary(axis: .row, index: boundary, column: column)
     }
 
-    private func endTileRowDrag() {
+    private func endTileRowDrag(column: Int) {
+        let current = tileRowWeightsPerColumn.indices.contains(column) ? tileRowWeightsPerColumn[column] : []
+        let changed = tileRowDragColumn == column && tileWeightsChanged(current, from: tileRowDragStartWeights)
         tileRowDragStartWeights = nil
+        tileRowDragColumn = nil
         if activeTileResizeBoundary?.axis == .row { activeTileResizeBoundary = nil }
+        // 対象列の境界を動かしてタブの高さが変わったときだけ画質を再判断する。
+        if changed { viewModel.applyAutoQualityToAllPanes() }
     }
 
     @ViewBuilder

@@ -744,11 +744,12 @@ nonisolated public enum PaneScripts {
     }
 
     /// YouTubeの画質を表示幅に応じて制限するスクリプト（試作）。
-    /// 設定された3段階（表示幅の上限と解像度の上限）に従い、区分内の画質へ制限する。最上段の上限以上の幅では自動へ戻す。
+    /// 設定された段階（表示幅の上限と解像度の上限）に従い、区分内の画質へ制限する。最上段の上限以上の幅では自動へ戻す。
     /// 画質を上げる方向の切替には各境界から100pxの余裕を持たせ、境界付近の往復を防ぐ。
-    /// 切替はサイズ区分が変わったときに限って行い、30秒のクールダウンを置く。切替後に15秒で目標画質にならなければ自動へ戻し、その動画では以後切り替えない（非表示などで確認できない間は検証期限を止める）。設定の変更や再有効化では失敗記録とクールダウンを解除し、変更を即時に反映する。
-    public static func autoQualityScript(enabled: Bool, tiers: [AutoQualityTier]) -> String {
+    /// 適用は明示トリガー（`trigger` が true の評価）でのみ開始し、常時ポーリングはしない。トリガー時にプレーヤーがまだ準備できていない場合と切替直後の検証だけ、完了が確認できるまで最大90秒間1秒刻みで追随し、完了・失敗・期限切れで追随を止める。明示トリガーでは30秒のクールダウンを解除し、設定の変更や再有効化では失敗記録も解除する。切替後に15秒で目標画質にならなければ自動へ戻し、その動画では以後切り替えない（非表示などで確認できない間は検証期限と追随期限を止める）。
+    public static func autoQualityScript(enabled: Bool, tiers: [AutoQualityTier], trigger: Bool) -> String {
         let enabledFlag = enabled ? "true" : "false"
+        let triggerFlag = trigger ? "true" : "false"
         let tierObjects: [[String: Any]] = tiers.map { ["maxWidth": $0.maxWidth, "quality": $0.quality] }
         let tiersJSON = (try? JSONSerialization.data(withJSONObject: tierObjects))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
@@ -757,13 +758,16 @@ nonisolated public enum PaneScripts {
           const enabled = \(enabledFlag);
           let tiers = \(tiersJSON);
           let tiersKey = JSON.stringify(tiers);
-          if (window.__tsvAutoQualityAPI) { window.__tsvAutoQualityAPI.update(enabled, tiers); return; }
+          if (window.__tsvAutoQualityAPI) { window.__tsvAutoQualityAPI.update(enabled, tiers, \(triggerFlag)); return; }
           const isYouTube = /(^|\\.)youtube\\.com$/.test(location.hostname) || /(^|\\.)youtu\\.be$/.test(location.hostname);
           const COOLDOWN_MS = 30000;
           const VERIFY_MS = 15000;
+          const RETRY_MS = 90000;
           const order = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
           let desired = enabled;
-          let timer = null;
+          let retryTimer = null;
+          var retryStartedAt = 0;
+          var hiddenSince = 0;
           let lastSwitchAt = 0;
           let lastApplied = null;
           let rangeApplied = false;
@@ -792,45 +796,65 @@ nonisolated public enum PaneScripts {
           const restoreAuto = (player) => { try { if (player.setPlaybackQualityRange) player.setPlaybackQualityRange('auto', 'highres'); else if (player.setPlaybackQuality) player.setPlaybackQuality('default'); } catch (e) {} };
           const pausePending = () => { if (pending && !pending.pausedAt) pending.pausedAt = Date.now(); };
           const resumePending = () => { if (pending && pending.pausedAt) { pending.deadline += Date.now() - pending.pausedAt; pending.pausedAt = null; } };
+          const resumeRetry = () => { if (hiddenSince) { retryStartedAt += Date.now() - hiddenSince; hiddenSince = 0; } };
           const apply = () => {
-            if (!desired || !isYouTube || document.hidden) { pausePending(); return; }
+            if (!desired || !isYouTube) return true;
+            if (document.hidden) { pausePending(); if (!hiddenSince) hiddenSince = Date.now(); return false; }
             try {
               const player = findPlayer();
-              if (!player || !(player.clientWidth > 0) || !player.setPlaybackQualityRange) { pausePending(); return; }
+              if (!player || !(player.clientWidth > 0) || !player.setPlaybackQualityRange) { pausePending(); return false; }
               const videoEl = player.querySelector ? player.querySelector('video') : null;
-              if (!videoEl || videoEl.readyState < 1 || !videoEl.currentSrc) { pausePending(); return; }
+              if (!videoEl || videoEl.readyState < 1 || !videoEl.currentSrc) { pausePending(); return false; }
               const key = videoEl.currentSrc;
               if (key !== lastVideoKey) { const hadRange = rangeApplied; lastVideoKey = key; lastApplied = null; pending = null; rangeApplied = false; if (hadRange) restoreAuto(player); }
-              if (failedKeys.has(key)) return;
+              if (failedKeys.has(key)) return true;
               resumePending();
+              resumeRetry();
               const now = Date.now();
               if (pending) {
                 const q = player.getPlaybackQuality ? player.getPlaybackQuality() : null;
                 const qIndex = q ? order.indexOf(q) : -1;
                 const pIndex = order.indexOf(pending.label);
                 if (q === pending.label || (qIndex > pIndex && pIndex >= 0)) { pending = null; }
-                else if (now >= pending.deadline) { failedKeys.add(key); pending = null; lastApplied = null; rangeApplied = false; restoreAuto(player); return; }
-                else return;
+                else if (now >= pending.deadline) { failedKeys.add(key); pending = null; lastApplied = null; rangeApplied = false; restoreAuto(player); return true; }
+                else return false;
               }
               const target = targetForWidth(player.clientWidth, lastApplied);
               if (target === null) {
-                if (!rangeApplied) return;
-                if (now - lastSwitchAt < COOLDOWN_MS) return;
-                restoreAuto(player); rangeApplied = false; lastApplied = null; lastSwitchAt = now; return;
+                if (!rangeApplied) return true;
+                if (now - lastSwitchAt < COOLDOWN_MS) return false;
+                restoreAuto(player); rangeApplied = false; lastApplied = null; lastSwitchAt = now; return true;
               }
-              if (target === lastApplied) return;
-              if (now - lastSwitchAt < COOLDOWN_MS) return;
+              if (target === lastApplied) return true;
+              if (now - lastSwitchAt < COOLDOWN_MS) return false;
               const levels = player.getAvailableQualityLevels ? player.getAvailableQualityLevels() : null;
               const label = pickQuality(target, levels);
-              if (!label || label === lastApplied) return;
+              if (!label) return false;
+              if (label === lastApplied) return true;
               player.setPlaybackQualityRange(label, label);
               lastApplied = label;
               rangeApplied = true;
               lastSwitchAt = now;
               pending = { label: label, deadline: now + VERIFY_MS };
-            } catch (e) {}
+              return false;
+            } catch (e) { return false; }
           };
-          const update = (next, nextTiers) => {
+          const stopRetry = () => {
+            if (retryTimer !== null && typeof clearInterval === 'function') { clearInterval(retryTimer); retryTimer = null; }
+            hiddenSince = 0;
+          };
+          const runApply = () => {
+            if (apply()) { stopRetry(); return; }
+            retryStartedAt = Date.now();
+            if (retryTimer === null) {
+              retryTimer = setInterval(() => {
+                resumeRetry();
+                if (Date.now() - retryStartedAt > RETRY_MS) { stopRetry(); return; }
+                if (apply()) stopRetry();
+              }, 1000);
+            }
+          };
+          const update = (next, nextTiers, trigger) => {
             const wasDesired = desired;
             desired = !!next;
             if (Array.isArray(nextTiers) && nextTiers.length) {
@@ -838,18 +862,19 @@ nonisolated public enum PaneScripts {
               if (key !== tiersKey) { tiers = nextTiers; tiersKey = key; lastApplied = null; pending = null; failedKeys.clear(); lastSwitchAt = 0; }
             }
             if (!desired) {
-              if (timer !== null && typeof clearInterval === 'function') { clearInterval(timer); timer = null; }
+              stopRetry();
               if (rangeApplied) { try { const player = findPlayer(); if (player) restoreAuto(player); } catch (e) {} rangeApplied = false; }
               lastApplied = null;
               pending = null;
               return;
             }
             if (!wasDesired) { failedKeys.clear(); lastSwitchAt = 0; }
-            if (timer === null) timer = setInterval(apply, 1000);
-            apply();
+            if (!trigger) return;
+            lastSwitchAt = 0;
+            runApply();
           };
-          window.__tsvAutoQualityAPI = { update: update, apply: apply, targetForWidth: targetForWidth, pickQuality: pickQuality };
-          update(desired);
+          window.__tsvAutoQualityAPI = { update: update, apply: runApply, targetForWidth: targetForWidth, pickQuality: pickQuality };
+          update(desired, tiers, \(triggerFlag));
         })()
         """
     }
