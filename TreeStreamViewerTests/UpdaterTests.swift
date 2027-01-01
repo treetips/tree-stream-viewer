@@ -69,7 +69,7 @@ final class UpdaterTests: XCTestCase {
         XCTAssertTrue(script.contains("kill -0 \"$1\""))
         XCTAssertTrue(script.contains("/usr/bin/open -n \"$2\""))
         // 待機の上限を設け、無限に残るヘルパーにならないこと。
-        XCTAssertTrue(script.contains("\"$n\" -lt 100"))
+        XCTAssertTrue(script.contains("\"$n\" -lt 200"))
     }
 
     func testAppBundleForExecutable() {

@@ -207,6 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     func applicationWillTerminate(_ notification: Notification) {
+        // 終了処理が始まったため、強制終了は長めに先延ばしする。
+        viewModel.updateController.postponeForceExit()
         geometrySaveTask?.cancel()
         if let mainWindow, mainWindow.isVisible {
             viewModel.saveWindowGeometry(windowGeometry(of: mainWindow))

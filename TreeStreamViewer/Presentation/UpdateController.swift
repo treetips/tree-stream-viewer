@@ -103,6 +103,7 @@ public final class UpdateController: ObservableObject {
 
     private var available: UpdateInfo?
     private var hideTask: Task<Void, Never>?
+    private var forceExitWorkItem: DispatchWorkItem?
 
     public init(appUpdater: any AppUpdater) {
         self.appUpdater = appUpdater
@@ -267,17 +268,19 @@ public final class UpdateController: ObservableObject {
     }
 
     /// 配置済みの新しいアプリの起動を予約し（旧プロセス終了後に起動する）、現在のプロセスを終了する。
+    /// 予約の成否に関わらず待機状態を先に立て、失敗時のみ戻す。終了が完了するまでボタンへ戻さない。
     public func relaunch(onQuit: (() -> Void)? = nil) {
         guard !isRelaunching, case let .installed(app, rollback) = state else { return }
+        isRelaunching = true
         do {
             try appUpdater.launchApp(app)
-            isRelaunching = true
             if let onQuit {
                 onQuit()
             } else {
                 terminateAfterClosingSheets()
             }
         } catch {
+            isRelaunching = false
             let message: String
             do {
                 try appUpdater.restore(rollback)
@@ -292,10 +295,14 @@ public final class UpdateController: ObservableObject {
     }
 
     /// シートやモーダルを表示したままだと `terminate` が無視されて旧プロセスが残るため、
-    /// それらを閉じてから次の実行ループで終了する。万が一 `terminate` が拒否・無視されても
+    /// それらを閉じて完全に消えてから終了する。万が一 `terminate` が拒否・無視されても
     /// 旧プロセスが残り続けて新しいアプリと二重起動しないよう、一定時間後にプロセスを強制終了する。
     private func terminateAfterClosingSheets() {
         let application = NSApplication.shared
+        // 強制終了時にもセッションを失わないよう、先にメインスレッドで保存しておく（保存は冪等で二重実行してもよい）。
+        if let delegate = application.delegate as? AppDelegate {
+            delegate.viewModel.persistSession()
+        }
         for window in application.windows {
             if let sheet = window.attachedSheet {
                 window.endSheet(sheet)
@@ -304,20 +311,39 @@ public final class UpdateController: ObservableObject {
         if application.modalWindow != nil {
             application.abortModal()
         }
-        DispatchQueue.main.async {
-            application.terminate(nil)
-        }
+        terminateWhenSheetsClosed()
         // 通常終了できた場合はその前にプロセスが消えるため実行されない。
-        // メインスレッドがモーダルループ等で止まっていても確実に終わるよう別キューで予約する。
-        // terminate が無視された状況では applicationWillTerminate も走らないため、強制終了前に
-        // メインスレッドでセッション保存を実行してから終了する。通常終了の処理時間を考慮し余裕を持たせる。
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 5.0) {
-            DispatchQueue.main.sync {
-                if let delegate = NSApplication.shared.delegate as? AppDelegate {
-                    delegate.viewModel.persistSession()
-                }
+        // メインスレッドがモーダルループや終了処理で止まっていても確実に終わるよう、
+        // メインスレッドへの同期を挟まず別キューでそのまま終了する。通常終了の処理時間を考慮し余裕を持たせる。
+        // 終了処理が始まったら `postponeForceExit()` で先延ばしするため、正常に進んでいる終了処理は途中で切断しない。
+        let workItem = DispatchWorkItem { exit(0) }
+        forceExitWorkItem = workItem
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 5.0, execute: workItem)
+    }
+
+    /// 終了処理が始まったことを通知し、強制終了を長めに再予約する。
+    /// 終了処理内で固まった場合の最後の砦として残し、起動スクリプトの待機上限（20秒）より前に終了させる。
+    public func postponeForceExit() {
+        forceExitWorkItem?.cancel()
+        let workItem = DispatchWorkItem { exit(0) }
+        forceExitWorkItem = workItem
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 15.0, execute: workItem)
+    }
+
+    /// シートやモーダルがすべて閉じてから終了する。閉じ切り前に `terminate` すると無視されるため、
+    /// 短い間隔で確認し続ける。閉じない場合は強制終了が最終手段として残る。
+    private func terminateWhenSheetsClosed() {
+        let application = NSApplication.shared
+        let hasSheetOrModal = application.modalWindow != nil
+            || application.windows.contains { $0.attachedSheet != nil }
+        guard hasSheetOrModal else {
+            application.terminate(nil)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.terminateWhenSheetsClosed()
             }
-            exit(0)
         }
     }
 

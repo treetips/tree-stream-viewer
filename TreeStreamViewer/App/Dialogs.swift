@@ -1137,13 +1137,24 @@ public struct AboutContent: View {
             .disabled(busy)
             .frame(maxWidth: .infinity)
         case .installed:
-            Button(.再起動) {
-                controller.relaunch()
+            if controller.isRelaunching {
+                // 設定ウィンドウから押した場合も、メインウィンドウの待機オーバーレイに隠れずここで待つよう促す。
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(.再起動中ですしばらくお待ち下さい)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+            } else {
+                Button(.再起動) {
+                    controller.relaunch()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+                .disabled(busy)
+                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.green)
-            .disabled(busy || controller.isRelaunching)
-            .frame(maxWidth: .infinity)
         case .failed:
             Button(.再実行) {
                 viewModel.retryUpdate()

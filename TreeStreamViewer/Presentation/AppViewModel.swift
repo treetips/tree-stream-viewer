@@ -413,14 +413,24 @@ public final class AppViewModel: ObservableObject {
             })
     }
 
-    /// 画質の1段階を変更して正規化し、全ペインへ伝える。
+    /// 画質の1段階を変更して正規化し、全ペインへ伝える。値が変わらない変更では再適用しない。
     private func updateAutoQualityTier(index: Int, mutate: (inout AutoQualityTier) -> Void) {
         var tiers = settings.autoQualityTiers
         mutate(&tiers[index])
-        settings.autoQualityTiers = normalizedAutoQualityTiers(tiers)
+        let normalized = normalizedAutoQualityTiers(tiers)
+        guard normalized != settings.autoQualityTiers else { return }
+        settings.autoQualityTiers = normalized
         scheduleAutoQualitySave()
         for pane in panes {
             pane.autoQualityTiers = settings.autoQualityTiers
+        }
+    }
+
+    /// 画質自動調整を全ペインへ再適用する。タブ追加時とタイル境界ドラッグ終了時だけ呼ぶ。
+    /// 設定画面の変更は `youtubeAutoQualityEnabled` / `autoQualityTiers` の `didSet` から個別に適用される。
+    public func applyAutoQualityToAllPanes() {
+        for pane in panes {
+            pane.applyAutoQuality()
         }
     }
 
@@ -624,6 +634,8 @@ public final class AppViewModel: ObservableObject {
         }
         panes.append(pane)
         if activate { activePaneID = id }
+        // タブ追加で既存タブのサイズが変わるため、全ペインへ再適用する。新しいペイン側は読み込み完了時に反映される。
+        applyAutoQualityToAllPanes()
         return id
     }
 
