@@ -349,7 +349,8 @@ public final class TabPane: ObservableObject, Identifiable {
         evaluateMediaPolicy(on: browserView)
         evaluateUserCSS(on: browserView)
         // 読み込み完了自体はトリガーにしない。タブ追加など明示トリガーで保留された適用だけをここで反映する。
-        if needsAutoQualityApply {
+        // 初期の about:blank の完了では消費しない（本ページの読み込み完了時に反映するため）。
+        if needsAutoQualityApply, hasRealPage(browserView) {
             needsAutoQualityApply = false
             autoQualityApplyTask?.cancel()
             autoQualityApplyTask = nil
@@ -399,12 +400,18 @@ public final class TabPane: ObservableObject, Identifiable {
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled, let self, let browserView = self.browserView else { return }
             // 読み込み中は適用しても遷移で破棄されるため、保留したまま読み込み完了時に反映させる。
-            guard !browserView.isLoading else { return }
+            guard !browserView.isLoading, self.hasRealPage(browserView) else { return }
             self.needsAutoQualityApply = false
             // 次回の読み込みでも現在の設定が注入されるようスクリプトを更新する。
             self.updateDocumentStartScripts()
             self.evaluateAutoQuality(on: browserView)
         }
+    }
+
+    /// 実際のページが表示されているかどうか（初期の about:blank を除く）。
+    private func hasRealPage(_ browserView: TSVCefBrowserView) -> Bool {
+        let url = browserView.currentURLString
+        return !url.isEmpty && url != "about:blank"
     }
 
     private func evaluateAutoQuality(on browserView: TSVCefBrowserView) {
