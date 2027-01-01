@@ -924,6 +924,7 @@ public struct AppView: View {
                     pillText(.アプリの更新が有ります, style: .blue)
                     pillActionButton(title: .ダウンロード, style: .blue) { controller.installAvailableUpdate() }
                 }
+                .overlay(FlowingLightBorder(shape: Capsule()))
             case .installed:
                 pill(style: .green) {
                     pillIcon(systemImage: "checkmark", disc: PillStyle.green.foreground, glyph: Color(red: 0.047, green: 0.078, blue: 0.055))
