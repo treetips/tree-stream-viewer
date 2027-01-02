@@ -114,6 +114,29 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(loaded.autoRatingChoiceIndex, 1)
     }
 
+    func testMemorySettingsDefaultsLegacySanitizeAndRoundtrip() {
+        let defaults = AppSettings()
+        XCTAssertEqual(defaults.hiddenPaneDiscardMinutes, 15)
+        XCTAssertEqual(defaults.periodicPurgeMinutes, 0)
+
+        let legacy = try? JSONDecoder().decode(AppSettings.self, from: Data("{\"pinned_urls\":[]}".utf8))
+        XCTAssertEqual(legacy?.hiddenPaneDiscardMinutes, 15)
+        XCTAssertEqual(legacy?.periodicPurgeMinutes, 0)
+
+        let invalid = AppSettings(hiddenPaneDiscardMinutes: -1, periodicPurgeMinutes: 1441)
+        let sanitized = JsonSettingsStore.sanitize(invalid)
+        XCTAssertEqual(sanitized.hiddenPaneDiscardMinutes, 0)
+        XCTAssertEqual(sanitized.periodicPurgeMinutes, 0)
+        XCTAssertEqual(AppSettings(hiddenPaneDiscardMinutes: 1440, periodicPurgeMinutes: 5).hiddenPaneDiscardMinutes, 1440)
+
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.path) }
+        store.save(AppSettings(hiddenPaneDiscardMinutes: 30, periodicPurgeMinutes: 10))
+        let loaded = store.load()
+        XCTAssertEqual(loaded.hiddenPaneDiscardMinutes, 30)
+        XCTAssertEqual(loaded.periodicPurgeMinutes, 10)
+    }
+
     @MainActor
     func testResolvedWindowFrameClampsToVisibleArea() {
         let geometry = WindowGeometry(displayID: 999_999, x: -100_000, y: -100_000, width: 9_999, height: 9_999)

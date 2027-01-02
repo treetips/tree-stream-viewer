@@ -217,6 +217,63 @@ final class MediaPolicyTests: XCTestCase {
         XCTAssertFalse(try muted("preview", in: context))
     }
 
+    func testSavedVolumeAndMuteAreAppliedOnFirstPolicyRun() throws {
+        let context = try makeContext()
+        try evaluate("""
+        var __messages = [];
+        window.webkit = { messageHandlers: { ipc: { postMessage: function(m) { __messages.push(m); } } } };
+        __video('main', 'player');
+        __elements['main'].volume = 1;
+        """, in: context)
+        try evaluate(PaneScripts.mediaPolicyScript(
+            paneMuted: false, hoverVideo: true, hoverAudio: false,
+            savedVolume: 0.35, savedMuted: true), in: context)
+        XCTAssertEqual(try evaluate("__elements['main'].volume", in: context).toDouble(), 0.35, accuracy: 0.001)
+        XCTAssertTrue(try muted("main", in: context))
+        let messages = try evaluate("__messages.join(',')", in: context).toString() ?? ""
+        XCTAssertTrue(messages.contains(PaneScripts.mediaStateMessagePrefix))
+        XCTAssertTrue(messages.contains("\"volume\":0.35"))
+        XCTAssertTrue(messages.contains("\"muted\":true"))
+    }
+
+    func testRestoreStateReappliesSavedMediaStateAndRespectsPaneMute() throws {
+        let context = try makeContext()
+        try evaluate("""
+        __video('main', 'player');
+        __elements['main'].volume = 1;
+        """, in: context)
+        try applyPolicy(paneMuted: true, hoverVideo: true, hoverAudio: false, in: context)
+        XCTAssertTrue(try muted("main", in: context))
+
+        try evaluate(PaneScripts.restoreMediaStateScript(volume: 0.25, muted: false), in: context)
+        XCTAssertEqual(try evaluate("__elements['main'].volume", in: context).toDouble(), 0.25, accuracy: 0.001)
+        // ペインのミュート中は実際のmutedを維持しつつ、解除後に元の状態（false）へ戻せるよう保持する。
+        XCTAssertTrue(try muted("main", in: context))
+        try applyPolicy(paneMuted: false, hoverVideo: true, hoverAudio: false, in: context)
+        XCTAssertFalse(try muted("main", in: context))
+        XCTAssertEqual(try evaluate("__elements['main'].volume", in: context).toDouble(), 0.25, accuracy: 0.001)
+    }
+
+    func testNonYouTubeMainVolumeIsRestored() throws {
+        let context = try makeContext()
+        try evaluate("""
+        location.hostname = 'example.com';
+        __video('main', 'other');
+        __elements['main'].volume = 1;
+        __elements['main'].clientWidth = 640;
+        __elements['main'].clientHeight = 360;
+        __video('small', 'other');
+        __elements['small'].clientWidth = 10;
+        __elements['small'].clientHeight = 10;
+        """, in: context)
+        try evaluate(PaneScripts.mediaPolicyScript(
+            paneMuted: false, hoverVideo: true, hoverAudio: false,
+            savedVolume: 0.6, savedMuted: false), in: context)
+        XCTAssertEqual(try evaluate("__elements['main'].volume", in: context).toDouble(), 0.6, accuracy: 0.001)
+        XCTAssertFalse(try muted("main", in: context))
+        XCTAssertTrue(try muted("small", in: context))
+    }
+
     private let maintenancePrelude = """
     var window = this;
     var __intervals = [];

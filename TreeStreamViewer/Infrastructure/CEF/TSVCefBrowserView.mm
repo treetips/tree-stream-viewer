@@ -27,6 +27,7 @@
 
 @interface TSVCefBrowserView (TSVCefInternal)
 - (void)tsv_handleIpcMessage:(NSString *)message isMainFrame:(BOOL)isMainFrame;
+- (BOOL)tsv_isIntentionallyClosed;
 - (void)tsv_handleRenderProcessTerminated;
 - (void)tsv_sendPendingScriptsIfNeeded;
 - (void)tsv_executeLateDocumentStartScripts;
@@ -176,7 +177,18 @@ class TSVClient : public CefClient,
     }
   }
 
-  bool DoClose(CefRefPtr<CefBrowser> /*browser*/) override { return false; }
+  bool DoClose(CefRefPtr<CefBrowser> browser) override {
+    // 意図的なクローズ（closeBrowser 経由）のときだけここで閉じる。Alloy の子ビューとして
+    // 埋め込んでいるため false を返すと CEF が親のトップレベルウィンドウへ close 通知を送ってしまう。
+    // 意図的でないクローズ（JS の window.close 等）は従来どおり false で親へ通知する。
+    if (!view_ || ![view_ tsv_isIntentionallyClosed]) {
+      return false;
+    }
+    if (NSView *hostView = (__bridge NSView *)browser->GetHost()->GetWindowHandle()) {
+      [hostView removeFromSuperview];
+    }
+    return true;
+  }
 
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
     // Detach していないため view_ は有効。クローズ完了はここで確定させる。
@@ -520,6 +532,8 @@ class TSVClient : public CefClient,
   [self tsv_ensureBrowserCreated];
   NSView *hostView = [self tsv_hostView];
   if (hostView) {
+    // フレーム変更通知を有効にし、CEFの描画面サイズが生成時のまま固定されないようにする。
+    hostView.postsFrameChangedNotifications = YES;
     hostView.frame = self.bounds;
   }
 }
@@ -593,6 +607,36 @@ class TSVClient : public CefClient,
   (void)visible;
   // Alloy のウィンドウレンダリングでは WasHidden が未対応（DCHECK で異常終了する）ため呼ばない。
   // 非表示ペインの停止は NSView の hidden 化と JS 側の再生停止で担保する。
+}
+
+- (void)tsv_sendDevToolsCommand:(NSString *)method params:(NSDictionary *)params {
+  if (!_impl || !_impl->browser) {
+    return;
+  }
+  int64_t commandID = _impl->nextEvalID++;
+  NSDictionary *request = @{
+    @"id": @(commandID),
+    @"method": method,
+    @"params": params ?: @{},
+  };
+  NSData *data = [NSJSONSerialization dataWithJSONObject:request options:0 error:nil];
+  if (!data) {
+    return;
+  }
+  _impl->browser->GetHost()->SendDevToolsMessage(data.bytes, data.length);
+}
+
+- (void)simulateMemoryPressureNotificationWithLevel:(NSString *)level {
+  [self tsv_sendDevToolsCommand:@"Memory.simulatePressureNotification"
+                         params:@{@"level": level ?: @"moderate"}];
+}
+
+- (void)forciblyPurgeJavaScriptMemory {
+  [self tsv_sendDevToolsCommand:@"Memory.forciblyPurgeJavaScriptMemory" params:@{}];
+}
+
+- (BOOL)tsv_isIntentionallyClosed {
+  return _impl && _impl->closed;
 }
 
 - (void)closeBrowser {
@@ -786,6 +830,8 @@ class TSVClient : public CefClient,
       [hostView removeFromSuperview];
       [self addSubview:hostView];
     }
+    // 生成直後のフレーム反映も通知でCEFへ届け、描画面サイズを現在の大きさに合わせる。
+    hostView.postsFrameChangedNotifications = YES;
     hostView.frame = self.bounds;
     hostView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   }

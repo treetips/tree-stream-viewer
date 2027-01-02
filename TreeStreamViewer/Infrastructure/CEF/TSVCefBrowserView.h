@@ -35,6 +35,10 @@ typedef void (^TSVCefEvalCompletion)(id _Nullable value);
 - (void)setAudioMuted:(BOOL)muted;
 /// 非表示になったペインのレンダラーを止める（WasHidden）。
 - (void)setHostVisible:(BOOL)visible;
+/// レンダラーへメモリ圧迫通知を送り、GC・キャッシュ解放を促す（level は moderate / critical）。
+- (void)simulateMemoryPressureNotificationWithLevel:(NSString *)level;
+/// レンダラーのJavaScriptヒープを強制的に解放する。
+- (void)forciblyPurgeJavaScriptMemory;
 /// ブラウザを強制終了する。ビュー破棄時にも同等の処理を行う。
 - (void)closeBrowser;
 

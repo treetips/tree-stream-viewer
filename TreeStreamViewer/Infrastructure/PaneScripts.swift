@@ -26,6 +26,7 @@ nonisolated public enum PaneScripts {
     public static let playbackStalledMessage = "__tsv_playback_stalled"
     public static let mediaGateRequestMessage = "__tsv_media_gate_request"
     public static let mediaGateDoneMessage = "__tsv_media_gate_done"
+    public static let mediaStateMessagePrefix = "__tsv_media_state:"
 
     /// 全フレームへ注入し、マウスダウンとファビコンをホストへ通知する初期化スクリプト。
     public static let uiScript = """
@@ -551,10 +552,13 @@ nonisolated public enum PaneScripts {
     })();
     """
 
-    public static func mediaPolicyScript(paneMuted: Bool, hoverVideo: Bool, hoverAudio: Bool) -> String {
+    public static func mediaPolicyScript(paneMuted: Bool, hoverVideo: Bool, hoverAudio: Bool,
+                                         savedVolume: Double? = nil, savedMuted: Bool? = nil) -> String {
         let mutedFlag = paneMuted ? "true" : "false"
         let hoverVideoFlag = hoverVideo ? "true" : "false"
         let hoverAudioFlag = hoverAudio ? "true" : "false"
+        let savedVolumeLiteral = savedVolume.map { String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), min(max($0, 0), 1)) } ?? "null"
+        let savedMutedLiteral = savedMuted.map { $0 ? "true" : "false" } ?? "null"
         return """
         { window.__tsvMediaPolicy = { paneMuted: \(mutedFlag), hoverVideo: \(hoverVideoFlag), hoverAudio: \(hoverAudioFlag) };
         const isYouTube = /(^|\\.)youtube\\.|youtu\\.be/.test(location.hostname);
@@ -563,15 +567,32 @@ nonisolated public enum PaneScripts {
         const forcedMuted = window.__tsvForcedMuted || (window.__tsvForcedMuted = new WeakMap());
         const scriptMuted = window.__tsvScriptMuted || (window.__tsvScriptMuted = new WeakSet());
         const mainVideos = window.__tsvMainVideos || (window.__tsvMainVideos = new WeakSet());
+        const saved = window.__tsvSavedMediaState || (window.__tsvSavedMediaState = { volume: null, muted: null, applied: new WeakSet() });
+        if (!saved.applied) saved.applied = new WeakSet();
+        if (saved.volume === null && \(savedVolumeLiteral) !== null) saved.volume = \(savedVolumeLiteral);
+        if (saved.muted === null && \(savedMutedLiteral) !== null) saved.muted = \(savedMutedLiteral);
+        const postMediaState = (state) => { try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) window.webkit.messageHandlers.ipc.postMessage('\(mediaStateMessagePrefix)' + JSON.stringify(state)); } catch (e) {} };
+        const reportMainState = (v) => { try { const volume = typeof v.volume === 'number' ? v.volume : null; if (volume === null) return; const muted = forcedMuted.has(v) ? forcedMuted.get(v) : !!v.muted; saved.volume = volume; saved.muted = muted; const prev = window.__tsvLastMediaState; if (prev && prev.volume === volume && prev.muted === muted) return; window.__tsvLastMediaState = { volume: volume, muted: muted }; postMediaState(window.__tsvLastMediaState); } catch (e) {} };
+        const restoreSavedState = (v) => { try { if (!v || (saved.volume === null && saved.muted === null)) return; if (saved.applied.has(v)) return; saved.applied.add(v); const p = window.__tsvMediaPolicy; if (typeof saved.volume === 'number' && isFinite(saved.volume)) v.volume = Math.max(0, Math.min(1, saved.volume)); if (typeof saved.muted === 'boolean') { if (p.paneMuted) { forcedMuted.set(v, saved.muted); v.muted = true; } else { forcedMuted.delete(v); v.muted = saved.muted; } } } catch (e) {} };
         const forceMuted = (v, mute) => { if (mute) { if (!forcedMuted.has(v)) forcedMuted.set(v, v.muted); else if (!v.muted) forcedMuted.set(v, false); if (!v.muted) v.muted = true; } else if (forcedMuted.has(v)) { const previous = forcedMuted.get(v); forcedMuted.delete(v); if (v.muted !== previous) v.muted = previous; } };
         const muteByScript = (v) => { if (!v.muted) { v.muted = true; scriptMuted.add(v); } };
         const releaseScriptMute = (v) => { if (scriptMuted.has(v)) { scriptMuted.delete(v); if (v.muted) v.muted = false; } };
-        const applyMain = (v) => { const p = window.__tsvMediaPolicy; if (scriptMuted.has(v)) { scriptMuted.delete(v); if (p.paneMuted) { if (!forcedMuted.has(v)) forcedMuted.set(v, false); } else if (v.muted) { v.muted = false; } } forceMuted(v, p.paneMuted); };
+        const applyMain = (v) => { restoreSavedState(v); const p = window.__tsvMediaPolicy; if (scriptMuted.has(v)) { scriptMuted.delete(v); if (p.paneMuted) { if (!forcedMuted.has(v)) forcedMuted.set(v, false); } else if (typeof saved.muted !== 'boolean' && v.muted) { v.muted = false; } } forceMuted(v, p.paneMuted); reportMainState(v); };
         const applyOne = (v) => { try { const p = window.__tsvMediaPolicy; const inPlayer = v.closest && v.closest(playerSelector); if (inPlayer) mainVideos.add(v); if (inPlayer || mainVideos.has(v)) { applyMain(v); return; } if (!v.closest || !v.closest(previewSelector)) { if (p.paneMuted) muteByScript(v); else releaseScriptMute(v); return; } if (!p.hoverVideo) { muteByScript(v); if (!v.paused) v.pause(); return; } const target = p.paneMuted || !p.hoverAudio; if (target) { muteByScript(v); } else { releaseScriptMute(v); } } catch (e) {} };
-        const applyAll = () => { const p = window.__tsvMediaPolicy; const videos = Array.from(document.querySelectorAll('video')); if (!isYouTube) { if (!videos.length) return; const area = (v) => v.clientWidth * v.clientHeight; const main = videos.reduce((a, b) => area(b) > area(a) ? b : a); videos.forEach((v) => { try { const targetMuted = v === main && area(v) > 0 ? p.paneMuted : true; if (v.muted !== targetMuted) v.muted = targetMuted; } catch (e) {} }); return; } videos.forEach(applyOne); let st = document.getElementById('__tsvHoverCss'); const hn = (document.querySelector('[nonce]') || {}).nonce || ''; if (st && hn && st.nonce !== hn) { st.remove(); st = null; } if (!p.hoverVideo && !st) { const el = document.createElement('style'); el.id = '__tsvHoverCss'; if (hn) el.nonce = hn; el.textContent = '#preview-container{display:none!important}#thumbnail video{display:none!important}'; (document.head || document.documentElement).appendChild(el); } else if (p.hoverVideo && st) { st.remove(); } };
-        window.__tsvMediaPolicyAPI = { applyAll, applyOne };
+        const applyAll = () => { const p = window.__tsvMediaPolicy; const videos = Array.from(document.querySelectorAll('video')); if (!isYouTube) { if (!videos.length) return; const area = (v) => v.clientWidth * v.clientHeight; const main = videos.reduce((a, b) => area(b) > area(a) ? b : a); videos.forEach((v) => { try { if (v === main && area(v) > 0) { mainVideos.add(v); applyMain(v); } else if (v.muted !== true) { if (!forcedMuted.has(v)) forcedMuted.set(v, v.muted); v.muted = true; } } catch (e) {} }); return; } videos.forEach(applyOne); let st = document.getElementById('__tsvHoverCss'); const hn = (document.querySelector('[nonce]') || {}).nonce || ''; if (st && hn && st.nonce !== hn) { st.remove(); st = null; } if (!p.hoverVideo && !st) { const el = document.createElement('style'); el.id = '__tsvHoverCss'; if (hn) el.nonce = hn; el.textContent = '#preview-container{display:none!important}#thumbnail video{display:none!important}'; (document.head || document.documentElement).appendChild(el); } else if (p.hoverVideo && st) { st.remove(); } };
+        const restoreState = (volume, muted) => { if (typeof volume === 'number' && isFinite(volume)) saved.volume = Math.max(0, Math.min(1, volume)); if (typeof muted === 'boolean') saved.muted = muted; saved.applied = new WeakSet(); applyAll(); };
+        window.__tsvMediaPolicyAPI = { applyAll, applyOne, restoreState };
         applyAll();
-        if (!window.__tsvMediaGuard) { window.__tsvMediaGuard = true; let mediaScheduled = { value: false }; const addedHasVideo = (m) => { const list = m.addedNodes; for (let i = 0; i < list.length; i++) { const n = list[i]; if (n.nodeName === 'VIDEO' || (n.querySelector && n.querySelector('video'))) return true; } return false; }; const ensureObserver = () => { if (window.__tsvMediaObserver || !document.documentElement) return; window.__tsvMediaObserver = new MutationObserver((mutations) => { if (mediaScheduled.value || document.hidden) return; let hasVideo = false; for (let i = 0; i < mutations.length; i++) { if (addedHasVideo(mutations[i])) { hasVideo = true; break; } } if (!hasVideo) return; mediaScheduled.value = true; setTimeout(() => { mediaScheduled.value = false; if (!document.hidden) applyAll(); }, 50); }).observe(document.documentElement, { childList: true, subtree: true }); }; ensureObserver(); document.addEventListener('DOMContentLoaded', ensureObserver); document.addEventListener('visibilitychange', () => { if (!document.hidden) applyAll(); }); const handleMediaEvent = (e) => { if (!(e.target instanceof HTMLVideoElement)) return; if (isYouTube) applyOne(e.target); else applyAll(); }; ['play', 'playing', 'volumechange'].forEach((name) => document.addEventListener(name, handleMediaEvent, true)); const blockHover = (e) => { if (!window.__tsvMediaPolicy.hoverVideo && e.target.closest && e.target.closest('#thumbnail')) e.stopPropagation(); }; document.addEventListener('mouseover', blockHover, true); document.addEventListener('mouseenter', blockHover, true); setInterval(() => { if (!document.hidden) applyAll(); }, 2000); } }
+        if (!window.__tsvMediaGuard) { window.__tsvMediaGuard = true; let mediaScheduled = { value: false }; const addedHasVideo = (m) => { const list = m.addedNodes; for (let i = 0; i < list.length; i++) { const n = list[i]; if (n.nodeName === 'VIDEO' || (n.querySelector && n.querySelector('video'))) return true; } return false; }; const ensureObserver = () => { if (window.__tsvMediaObserver || !document.documentElement) return; window.__tsvMediaObserver = new MutationObserver((mutations) => { if (mediaScheduled.value || document.hidden) return; let hasVideo = false; for (let i = 0; i < mutations.length; i++) { if (addedHasVideo(mutations[i])) { hasVideo = true; break; } } if (!hasVideo) return; mediaScheduled.value = true; setTimeout(() => { mediaScheduled.value = false; if (!document.hidden) applyAll(); }, 50); }).observe(document.documentElement, { childList: true, subtree: true }); }; ensureObserver(); document.addEventListener('DOMContentLoaded', ensureObserver); document.addEventListener('visibilitychange', () => { if (!document.hidden) applyAll(); }); const handleMediaEvent = (e) => { if (!(e.target instanceof HTMLVideoElement)) return; if ((e.type === 'emptied' || e.type === 'loadstart') && saved.applied) { try { saved.applied.delete(e.target); } catch (err) {} } if (isYouTube) applyOne(e.target); else applyAll(); }; ['play', 'playing', 'volumechange', 'emptied', 'loadstart'].forEach((name) => document.addEventListener(name, handleMediaEvent, true)); const blockHover = (e) => { if (!window.__tsvMediaPolicy.hoverVideo && e.target.closest && e.target.closest('#thumbnail')) e.stopPropagation(); }; document.addEventListener('mouseover', blockHover, true); document.addEventListener('mouseenter', blockHover, true); setInterval(() => { if (!document.hidden) applyAll(); }, 2000); } }
+        """
+    }
+
+    /// 読み込み完了時に、保存した音量とミュート状態をメイン動画へ再適用する。
+    public static func restoreMediaStateScript(volume: Double, muted: Bool) -> String {
+        let volumeLiteral = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), min(max(volume, 0), 1))
+        let mutedLiteral = muted ? "true" : "false"
+        return """
+        (() => { const api = window.__tsvMediaPolicyAPI; if (api && api.restoreState) { api.restoreState(\(volumeLiteral), \(mutedLiteral)); } })()
         """
     }
     /// 長時間再生の停滞を検知してホストへ通知し、リロードで回復させるスクリプト。

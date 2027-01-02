@@ -104,6 +104,9 @@ public final class AppViewModel: ObservableObject {
     private var updateControllerSubscription: AnyCancellable?
     private var autoRatingTask: Task<Void, Never>?
     private var autoQualitySaveTask: Task<Void, Never>?
+    private var periodicPurgeTask: Task<Void, Never>?
+    /// 終了処理が始まったかどうか。終了確定後のメモリパージを抑止する。
+    private var isTerminating = false
 
     public init(settingsStore: any SettingsStore, appUpdater: any AppUpdater, sessionStore: any SessionStore, userCSSStore: any UserCSSStore) {
         self.settingsStore = settingsStore
@@ -123,6 +126,7 @@ public final class AppViewModel: ObservableObject {
         restoreSession()
         updateController.checkBackground()
         restartAutomationTasks()
+        restartPeriodicPurgeTask()
     }
 
     // MARK: - 参照
@@ -243,6 +247,62 @@ public final class AppViewModel: ObservableObject {
         set {
             settings.autoRatingChoiceIndex = (0...1).contains(newValue) ? newValue : 0
             saveSettings()
+        }
+    }
+
+    // MARK: - メモリ解放の設定
+
+    /// 非表示ペインを破棄するまでの時間（分。0は無効）。
+    public var hiddenPaneDiscardMinutes: Int {
+        get { settings.hiddenPaneDiscardMinutes }
+        set {
+            let normalized = normalizedMemoryIntervalMinutes(newValue)
+            settings.hiddenPaneDiscardMinutes = normalized
+            saveSettings()
+            for pane in panes {
+                pane.hiddenPaneDiscardMinutes = normalized
+            }
+        }
+    }
+
+    /// 非表示ペインを定期パージする間隔（分。0は無効）。
+    public var periodicPurgeMinutes: Int {
+        get { settings.periodicPurgeMinutes }
+        set {
+            settings.periodicPurgeMinutes = normalizedMemoryIntervalMinutes(newValue)
+            saveSettings()
+            restartPeriodicPurgeTask()
+        }
+    }
+
+    /// macOSのメモリ圧迫通知に応じてパージする。warningは非表示ペイン、criticalは全ペインが対象。
+    public func handleMemoryPressure(critical: Bool) {
+        guard !isTerminating else { return }
+        let targets = panes.filter { critical || !$0.isPaneVisible }
+        guard !targets.isEmpty else { return }
+        NSLog("[memory] pressure %@; purging %d pane(s)", critical ? "critical" : "warning", targets.count)
+        for pane in targets {
+            pane.purgeMemory(critical: critical)
+        }
+    }
+
+    /// 非表示ペインだけを低頻度でパージするタスクを設定に合わせて作り直す。
+    private func restartPeriodicPurgeTask() {
+        periodicPurgeTask?.cancel()
+        periodicPurgeTask = nil
+        let minutes = settings.periodicPurgeMinutes
+        guard minutes > 0 else { return }
+        periodicPurgeTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(minutes * 60))
+                guard !Task.isCancelled, let self else { return }
+                let targets = self.panes.filter { !$0.isPaneVisible && $0.browserView != nil }
+                guard !targets.isEmpty else { continue }
+                NSLog("[memory] periodic purge of %d hidden pane(s)", targets.count)
+                for pane in targets {
+                    pane.purgeMemory(critical: false)
+                }
+            }
         }
     }
 
@@ -559,12 +619,15 @@ public final class AppViewModel: ObservableObject {
 
     /// アプリ終了時に現在のタブ状態を保存する。
     public func persistSession() {
+        isTerminating = true
         sessionSaveTask?.cancel()
         userCSSSaveTask?.cancel()
         autoQualitySaveTask?.cancel()
         autoQualitySaveTask = nil
         saveSettings()
         autoRatingTask?.cancel()
+        periodicPurgeTask?.cancel()
+        periodicPurgeTask = nil
         nextAutoRatingAt = nil
         isAutoRatingRunning = false
         isRestoringSession = false
@@ -618,6 +681,7 @@ public final class AppViewModel: ObservableObject {
         pane.youtubeAutoQualityEnabled = settings.youtubeAutoQualityEnabled
         pane.autoQualityTiers = settings.autoQualityTiers
         pane.userCSSStyles = userCSSStyles
+        pane.hiddenPaneDiscardMinutes = settings.hiddenPaneDiscardMinutes
         pane.onActivate = { [weak self] in
             self?.setActivePane(id, focus: false)
         }

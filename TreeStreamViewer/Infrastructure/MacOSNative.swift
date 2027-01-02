@@ -1,8 +1,52 @@
 // macOS のブラウザ編集操作・コンテキストメニュー日本語化・ウィンドウドラッグ。
 
 import AppKit
+import Dispatch
 import Foundation
 import SwiftUI
+
+/// macOSのメモリ圧迫通知を監視する。warning/criticalを受けたら真偽値で通知する。
+/// sourceへのアクセスはロックで保護し、メインアクター以外から呼ばれても競合しない。
+nonisolated public final class MemoryPressureMonitor: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _source: DispatchSourceMemoryPressure?
+    private let onPressure: @Sendable (Bool) -> Void
+
+    public init(onPressure: @escaping @Sendable (Bool) -> Void) {
+        self.onPressure = onPressure
+    }
+
+    private var source: DispatchSourceMemoryPressure? {
+        get { lock.lock(); defer { lock.unlock() }; return _source }
+        set { lock.lock(); _source = newValue; lock.unlock() }
+    }
+
+    public func start() {
+        lock.lock()
+        guard _source == nil else { lock.unlock(); return }
+        lock.unlock()
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in
+            guard let self else { return }
+            let event = source.data
+            guard !event.isEmpty else { return }
+            self.onPressure(event.contains(.critical))
+        }
+        // resume前に代入しておき、resume直後のイベントを取りこぼさない。
+        self.source = source
+        source.resume()
+    }
+
+    public func cancel() {
+        let current = source
+        source = nil
+        current?.cancel()
+    }
+
+    deinit {
+        _source?.cancel()
+    }
+}
 
 /// WebView にフォーカスがあるとき、標準の編集ショートカット（コピー等）を実行する。
 /// アプリのツールバーやアドレスバーにフォーカスがある場合は false を返し、元の配送を維持する。

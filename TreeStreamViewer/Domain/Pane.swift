@@ -217,6 +217,16 @@ nonisolated public func sortedYouTubeStreamsByStartDescending(_ streams: [YouTub
     return (sortedKnown + unknown).map(\.element)
 }
 
+/// メモリ解放の間隔として扱う分数の上限（0は無効）。0〜1440分に収める。
+nonisolated public let maxMemoryIntervalMinutes = 1440
+nonisolated public let defaultHiddenPaneDiscardMinutes = 15
+nonisolated public let defaultPeriodicPurgeMinutes = 0
+
+/// メモリ解放の間隔を0〜1440分へ正規化する。範囲外は0（無効）へ戻す。
+nonisolated public func normalizedMemoryIntervalMinutes(_ minutes: Int) -> Int {
+    (0...maxMemoryIntervalMinutes).contains(minutes) ? minutes : 0
+}
+
 /// 自動監視の監視間隔として選べる分数（5〜60分の5分刻み。初期値は15分）。
 nonisolated public let autoMonitorIntervalOptions = Array(stride(from: 5, through: 60, by: 5))
 nonisolated public let defaultAutoMonitorIntervalMinutes = 15

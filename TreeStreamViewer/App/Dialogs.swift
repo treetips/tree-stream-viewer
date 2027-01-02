@@ -812,7 +812,63 @@ public struct SettingsDialog: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     automationNote(.小さなタブでは画質を自動で下げ大きく表示すると自動に戻ります)
+                    Divider().padding(.horizontal, 16)
+                    settingsRow(label: LocalizedStringResource("非表示ペインを破棄するまで")) {
+                        MinutesTextField(
+                            value: Binding(
+                                get: { viewModel.hiddenPaneDiscardMinutes },
+                                set: { viewModel.hiddenPaneDiscardMinutes = $0 }),
+                            range: 0...maxMemoryIntervalMinutes)
+                    }
+                    automationNote(LocalizedStringResource("0で無効です"))
+                    Divider().padding(.horizontal, 16)
+                    settingsRow(label: LocalizedStringResource("非表示ペインの定期パージ間隔")) {
+                        MinutesTextField(
+                            value: Binding(
+                                get: { viewModel.periodicPurgeMinutes },
+                                set: { viewModel.periodicPurgeMinutes = $0 }),
+                            range: 0...maxMemoryIntervalMinutes)
+                    }
+                    automationNote(LocalizedStringResource("0で無効です"))
                 }
+            }
+        }
+    }
+
+    /// 数字だけを入力できる分数のテキストボックス。範囲内の値だけを即時反映し、フォーカスを外すと現在値へ戻す。
+    private struct MinutesTextField: View {
+        @Binding var value: Int
+        let range: ClosedRange<Int>
+        @State private var text: String = ""
+        @FocusState private var isFocused: Bool
+
+        var body: some View {
+            HStack(spacing: 6) {
+                TextField("", text: $text)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 64)
+                    .multilineTextAlignment(.trailing)
+                    .focused($isFocused)
+                    .onChange(of: text) { _, newValue in
+                        let digits = String(newValue.filter { "0123456789".contains($0) })
+                        if digits != newValue {
+                            text = digits
+                            return
+                        }
+                        if let number = Int(digits), range.contains(number), number != value {
+                            value = number
+                        }
+                    }
+                    .onChange(of: isFocused) { _, focused in
+                        if !focused { text = String(value) }
+                    }
+                Text(LocalizedStringResource("分"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .onAppear { text = String(value) }
+            .onChange(of: value) { _, newValue in
+                if !isFocused { text = String(newValue) }
             }
         }
     }

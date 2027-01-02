@@ -55,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsSubscription: AnyCancellable?
     private var didRestoreWindowFrame = false
     private var geometrySaveTask: Task<Void, Never>?
+    private var memoryPressureMonitor: MemoryPressureMonitor?
+    private var memoryPressureTask: Task<Void, Never>?
     /// 位置・サイズを保存・復元する対象のメインウィンドウ。
     private weak var mainWindow: NSWindow?
 
@@ -124,6 +126,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsSubscription = viewModel.$settings.sink { [weak self] settings in
             self?.applyAppearanceIndex(settings.appearanceIndex)
         }
+        let pressureMonitor = MemoryPressureMonitor { [weak self] critical in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.memoryPressureTask?.cancel()
+                self.memoryPressureTask = Task { @MainActor [weak self] in
+                    self?.viewModel.handleMemoryPressure(critical: critical)
+                }
+            }
+        }
+        pressureMonitor.start()
+        memoryPressureMonitor = pressureMonitor
         Task.detached {
             GitHubAppUpdater().cleanupBackups()
         }
@@ -208,6 +221,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationWillTerminate(_ notification: Notification) {
         // 終了処理が始まったため、強制終了は長めに先延ばしする。
+        memoryPressureTask?.cancel()
+        memoryPressureTask = nil
+        memoryPressureMonitor?.cancel()
+        memoryPressureMonitor = nil
         viewModel.updateController.postponeForceExit()
         geometrySaveTask?.cancel()
         if let mainWindow, mainWindow.isVisible {
