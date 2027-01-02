@@ -109,9 +109,14 @@ public final class TabPane: ObservableObject, Identifiable {
     }
 
     func attach(browserView: TSVCefBrowserView) {
+        let isNewAttachment = self.browserView !== browserView
         self.browserView = browserView
         isRendererDiscarded = false
         updateDocumentStartScripts()
+        // 初回生成・破棄後の再生成・ウォッチドッグによる作り直しのいずれでも画質設定を反映する。
+        if isNewAttachment, youtubeAutoQualityEnabled {
+            applyAutoQuality()
+        }
     }
 
     /// ビューを閉じた後に保持を解く。

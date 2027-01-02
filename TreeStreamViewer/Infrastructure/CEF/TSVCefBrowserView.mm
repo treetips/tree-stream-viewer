@@ -148,6 +148,7 @@ struct TSVImpl {
 };
 
 constexpr int kOpenLinkInNewTabCommandId = MENU_ID_USER_FIRST;
+constexpr int kCopyLinkURLCommandId = MENU_ID_USER_FIRST + 1;
 
 class TSVClient : public CefClient,
                   public CefLifeSpanHandler,
@@ -366,6 +367,15 @@ class TSVClient : public CefClient,
       [view_.delegate cefView:view_ requestedNewTabForURL:TSVNSString(params->GetLinkUrl())];
       return true;
     }
+    if (command_id == kCopyLinkURLCommandId) {
+      NSString *urlString = TSVNSString(params->GetLinkUrl());
+      if (urlString.length > 0) {
+        NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
+        [pasteboard clearContents];
+        [pasteboard setString:urlString forType:NSPasteboardTypeString];
+      }
+      return true;
+    }
     return false;
   }
 
@@ -374,17 +384,25 @@ class TSVClient : public CefClient,
                            CefRefPtr<CefFrame> /*frame*/,
                            CefRefPtr<CefContextMenuParams> params,
                            CefRefPtr<CefMenuModel> model) override {
-    // リンク上では「新しいタブで開く」を保証する（既定メニューに無い場合は先頭に追加する）。
+    // リンク上では「新しいタブで開く」と「リンクのURLをコピー」を保証する
+    // （既定メニューに無い場合は先頭に追加する）。
     if (TSVIsAllowedURL(params->GetLinkUrl().ToString())) {
       bool hasOpenNewTab = false;
+      bool hasCopyLinkURL = false;
       for (size_t i = 0; i < model->GetCount(); ++i) {
         if (model->GetCommandIdAt(i) == IDC_CONTENT_CONTEXT_OPENLINKNEWTAB) {
           hasOpenNewTab = true;
-          break;
+        }
+        if (model->GetCommandIdAt(i) == IDC_CONTENT_CONTEXT_COPYLINKLOCATION ||
+            model->GetCommandIdAt(i) == kCopyLinkURLCommandId) {
+          hasCopyLinkURL = true;
         }
       }
+      // 英語ラベルで挿入し、後段の統一ローカライズ処理に翻訳を委ねる。
+      if (!hasCopyLinkURL) {
+        model->InsertItemAt(0, kCopyLinkURLCommandId, CefString("Copy link URL"));
+      }
       if (!hasOpenNewTab) {
-        // 英語ラベルで挿入し、後段の統一ローカライズ処理に翻訳を委ねる。
         model->InsertItemAt(0, kOpenLinkInNewTabCommandId, CefString("Open link in new tab"));
       }
     }

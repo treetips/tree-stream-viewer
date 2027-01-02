@@ -361,6 +361,10 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(policy.contains("v.volume"))
         XCTAssertTrue(policy.contains("applyMain(v)"))
         XCTAssertTrue(PaneScripts.restoreMediaStateScript(volume: 0.4, muted: true).contains("restoreState(0.400000, true)"))
+        let autoQuality = PaneScripts.autoQualityScript(enabled: true, tiers: AutoQualityTier.defaults, trigger: false)
+        XCTAssertTrue(autoQuality.contains("setPlaybackQualityRange('auto', 'auto')"))
+        XCTAssertTrue(autoQuality.contains("const videoKey = () =>"))
+        XCTAssertTrue(autoQuality.contains("const key = videoKey()"))
         XCTAssertTrue(PaneScripts.mediaPolicyScript(paneMuted: false, hoverVideo: true, hoverAudio: true).contains("hoverVideo: true, hoverAudio: true"))
         let userCSS = PaneScripts.userCSSScript(styles: [UserCSSStyle(urlRegex: "youtube", css: "body{color:red}")])
         XCTAssertTrue(userCSS.contains("data-tsv-usercss"))
@@ -392,6 +396,9 @@ final class DomainTests: XCTestCase {
         defer { ContextMenuLocalizer.language = original }
         ContextMenuLocalizer.language = .japanese
         XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Copy", action: NSSelectorFromString("copy:")), "コピー")
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Copy link URL", action: nil), "リンクのURLをコピー")
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Copy Link Address", action: nil), "リンクのURLをコピー")
+        XCTAssertEqual(ContextMenuLocalizer.localizedTitle("リンクのアドレスをコピー", action: nil), "リンクのURLをコピー")
         XCTAssertEqual(ContextMenuLocalizer.localizedTitle("Open Link in New Window", action: nil), "新しいウィンドウでリンクを開く")
         XCTAssertNil(ContextMenuLocalizer.localizedTitle("Unknown", action: nil))
     }
