@@ -80,9 +80,24 @@ public final class TabPane: ObservableObject, Identifiable {
 
     /// 生成済みのネイティブビュー。SwiftUI が一時的に破棄しても再生成せず再利用するため強く保持する。
     public private(set) var browserView: TSVCefBrowserView?
+    /// レンダラー破棄時にホストビューを階層から外すための通知。
+    var onRendererDiscarded: (() -> Void)?
     var pendingNavigationURL: String?
     /// 非表示などの理由で再生を保留しているか。読み込み完了時にも適用する。
     public private(set) var isPlaybackSuspended: Bool = false
+    /// 現在画面に表示しているか。非表示ペインの破棄と定期パージの対象判定に使う。
+    public private(set) var isPaneVisible: Bool = false
+    /// メモリ解放のためレンダラーを破棄済みか。再表示時に作り直して読み込み直す。
+    public private(set) var isRendererDiscarded: Bool = false
+    /// 再読み込み時に復元するメイン動画の音量とミュート状態。
+    public private(set) var savedMediaVolume: Double?
+    public private(set) var savedMediaMuted: Bool?
+    /// 非表示になってからレンダラーを破棄するまでの時間（分。0は無効）。
+    public var hiddenPaneDiscardMinutes: Int = defaultHiddenPaneDiscardMinutes {
+        didSet { if hiddenPaneDiscardMinutes != oldValue { scheduleHiddenDiscardIfNeeded() } }
+    }
+    private var hiddenSince: Date?
+    private var hiddenDiscardTask: Task<Void, Never>?
 
     public init(id: PaneId, initialURL: String, isPinned: Bool) {
         self.id = id
@@ -95,12 +110,90 @@ public final class TabPane: ObservableObject, Identifiable {
 
     func attach(browserView: TSVCefBrowserView) {
         self.browserView = browserView
+        isRendererDiscarded = false
         updateDocumentStartScripts()
     }
 
     /// ビューを閉じた後に保持を解く。
     func clearBrowserView() {
         browserView = nil
+    }
+
+    /// 画面への表示状態を反映する。非表示になったら破棄タイマーを開始し、再表示で取り消す。
+    public func setPaneVisible(_ visible: Bool) {
+        if isPaneVisible == visible {
+            if !visible, !isRendererDiscarded, hiddenSince == nil {
+                hiddenSince = Date()
+                scheduleHiddenDiscardIfNeeded()
+            }
+            return
+        }
+        isPaneVisible = visible
+        if visible {
+            hiddenSince = nil
+            hiddenDiscardTask?.cancel()
+            hiddenDiscardTask = nil
+        } else {
+            hiddenSince = Date()
+            scheduleHiddenDiscardIfNeeded()
+        }
+    }
+
+    private func scheduleHiddenDiscardIfNeeded() {
+        hiddenDiscardTask?.cancel()
+        hiddenDiscardTask = nil
+        let minutes = hiddenPaneDiscardMinutes
+        guard minutes > 0, let hiddenSince, !isPaneVisible, !isRendererDiscarded, browserView != nil else {
+            return
+        }
+        let elapsed = Date().timeIntervalSince(hiddenSince)
+        let remaining = max(0, Double(minutes * 60) - elapsed)
+        hiddenDiscardTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(remaining))
+            guard !Task.isCancelled else { return }
+            self?.discardHiddenRendererIfNeeded()
+        }
+    }
+
+    private func discardHiddenRendererIfNeeded() {
+        guard !isPaneVisible, !isRendererDiscarded, let view = browserView else { return }
+        PaneLoadGate.shared.cancel(id: id)
+        // SPA遷移では currentURL が古いことがあるため、破棄直前の現在URLを復元先として取り込む。
+        let lastURL = view.currentURLString
+        if !lastURL.isEmpty, lastURL != "about:blank" { updateCurrentURL(lastURL) }
+        view.closeBrowser()
+        clearBrowserView()
+        isRendererDiscarded = true
+        hiddenSince = nil
+        hiddenDiscardTask = nil
+        onRendererDiscarded?()
+        NSLog("[cef] discarded hidden renderer pane=%llu", id.rawValue)
+    }
+
+    /// レンダラーへメモリ圧迫通知を送る。critical ではJavaScriptヒープの強制解放も行う。
+    public func purgeMemory(critical: Bool) {
+        guard let browserView else { return }
+        browserView.simulateMemoryPressureNotification(withLevel: critical ? "critical" : "moderate")
+        if critical {
+            browserView.forciblyPurgeJavaScriptMemory()
+        }
+    }
+
+    func updateSavedMediaState(fromJSON json: String) {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let dict = object as? [String: Any] else { return }
+        if let volume = dict["volume"] as? NSNumber {
+            savedMediaVolume = min(max(volume.doubleValue, 0), 1)
+        }
+        if let muted = dict["muted"] as? NSNumber {
+            savedMediaMuted = muted.boolValue
+        }
+    }
+
+    private func restoreSavedMediaState(on browserView: TSVCefBrowserView) {
+        guard let volume = savedMediaVolume, let muted = savedMediaMuted else { return }
+        browserView.executeJavaScript(PaneScripts.restoreMediaStateScript(volume: volume, muted: muted))
     }
 
     /// ドキュメント開始時に注入するスクリプト群を現在の状態でレンダラへ送る。
@@ -112,7 +205,9 @@ public final class TabPane: ObservableObject, Identifiable {
                 PaneScripts.mediaPolicyScript(
                     paneMuted: isMuted,
                     hoverVideo: hoverPreviewEnabled,
-                    hoverAudio: hoverPreviewAudioEnabled),
+                    hoverAudio: hoverPreviewAudioEnabled,
+                    savedVolume: savedMediaVolume,
+                    savedMuted: savedMediaMuted),
                 PaneScripts.mediaGateScript,
                 PaneScripts.playbackMaintenanceScript,
                 PaneScripts.userCSSScript(styles: userCSSStyles),
@@ -315,6 +410,9 @@ public final class TabPane: ObservableObject, Identifiable {
         browserView?.stopLoading()
         browserView?.closeBrowser()
         clearBrowserView()
+        hiddenDiscardTask?.cancel()
+        hiddenDiscardTask = nil
+        hiddenSince = nil
     }
 
     /// メディア初期化の許可をページへ伝える。保留されていた最初のバッファ追加が再開される。
@@ -339,7 +437,9 @@ public final class TabPane: ObservableObject, Identifiable {
         let script = PaneScripts.mediaPolicyScript(
             paneMuted: isMuted,
             hoverVideo: hoverPreviewEnabled,
-            hoverAudio: hoverPreviewAudioEnabled)
+            hoverAudio: hoverPreviewAudioEnabled,
+            savedVolume: savedMediaVolume,
+            savedMuted: savedMediaMuted)
         browserView.executeJavaScript(script)
     }
 
@@ -347,6 +447,7 @@ public final class TabPane: ObservableObject, Identifiable {
         guard let browserView else { return }
         browserView.setAudioMuted(isMuted)
         evaluateMediaPolicy(on: browserView)
+        restoreSavedMediaState(on: browserView)
         evaluateUserCSS(on: browserView)
         // 読み込み完了自体はトリガーにしない。タブ追加など明示トリガーで保留された適用だけをここで反映する。
         // 初期の about:blank の完了では消費しない（本ページの読み込み完了時に反映するため）。

@@ -154,6 +154,10 @@ nonisolated public struct AppSettings: Codable, Equatable {
     public var autoRatingIntervalMinutes: Int
     /// 自動評価で押すボタン（0: 👍, 1: 👎）。
     public var autoRatingChoiceIndex: Int
+    /// 非表示のペインを破棄するまでの時間（分。0は無効）。
+    public var hiddenPaneDiscardMinutes: Int
+    /// 非表示ペインを定期パージする間隔（分。0は無効）。
+    public var periodicPurgeMinutes: Int
 
     public init(pinnedURLs: [String] = [], appearanceIndex: Int = 0, fontSizeIndex: Int = 1, languageIndex: Int = 1,
                 windowBorderEnabled: Bool = true,
@@ -170,7 +174,9 @@ nonisolated public struct AppSettings: Codable, Equatable {
                 windowGeometry: WindowGeometry? = nil,
                 autoRatingEnabled: Bool = false,
                 autoRatingIntervalMinutes: Int = defaultAutoMonitorIntervalMinutes,
-                autoRatingChoiceIndex: Int = 0) {
+                autoRatingChoiceIndex: Int = 0,
+                hiddenPaneDiscardMinutes: Int = defaultHiddenPaneDiscardMinutes,
+                periodicPurgeMinutes: Int = defaultPeriodicPurgeMinutes) {
         self.pinnedURLs = pinnedURLs
         self.appearanceIndex = appearanceIndex
         self.fontSizeIndex = fontSizeIndex
@@ -191,6 +197,8 @@ nonisolated public struct AppSettings: Codable, Equatable {
         self.autoRatingEnabled = autoRatingEnabled
         self.autoRatingIntervalMinutes = normalizedAutoMonitorInterval(autoRatingIntervalMinutes)
         self.autoRatingChoiceIndex = (0...1).contains(autoRatingChoiceIndex) ? autoRatingChoiceIndex : 0
+        self.hiddenPaneDiscardMinutes = normalizedMemoryIntervalMinutes(hiddenPaneDiscardMinutes)
+        self.periodicPurgeMinutes = normalizedMemoryIntervalMinutes(periodicPurgeMinutes)
     }
 
     /// 表示言語の選択。
@@ -217,6 +225,8 @@ nonisolated public struct AppSettings: Codable, Equatable {
         case autoRatingEnabled = "auto_rating_enabled"
         case autoRatingIntervalMinutes = "auto_rating_interval_minutes"
         case autoRatingChoiceIndex = "auto_rating_choice_index"
+        case hiddenPaneDiscardMinutes = "hidden_pane_discard_minutes"
+        case periodicPurgeMinutes = "periodic_purge_minutes"
     }
 
     public init(from decoder: Decoder) throws {
@@ -242,6 +252,10 @@ nonisolated public struct AppSettings: Codable, Equatable {
         autoRatingIntervalMinutes = normalizedAutoMonitorInterval(try c.decodeIfPresent(Int.self, forKey: .autoRatingIntervalMinutes) ?? defaultAutoMonitorIntervalMinutes)
         let decodedRatingChoice = try c.decodeIfPresent(Int.self, forKey: .autoRatingChoiceIndex) ?? 0
         autoRatingChoiceIndex = (0...1).contains(decodedRatingChoice) ? decodedRatingChoice : 0
+        hiddenPaneDiscardMinutes = normalizedMemoryIntervalMinutes(
+            try c.decodeIfPresent(Int.self, forKey: .hiddenPaneDiscardMinutes) ?? defaultHiddenPaneDiscardMinutes)
+        periodicPurgeMinutes = normalizedMemoryIntervalMinutes(
+            try c.decodeIfPresent(Int.self, forKey: .periodicPurgeMinutes) ?? defaultPeriodicPurgeMinutes)
     }
 
     /// URLをピン留め一覧へ追加する。重複は無視する。

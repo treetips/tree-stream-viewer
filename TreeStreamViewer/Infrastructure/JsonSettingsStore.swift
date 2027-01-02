@@ -44,7 +44,9 @@ nonisolated public final class JsonSettingsStore: SettingsStore {
             windowGeometry: sanitizeGeometry(settings.windowGeometry),
             autoRatingEnabled: settings.autoRatingEnabled,
             autoRatingIntervalMinutes: normalizedAutoMonitorInterval(settings.autoRatingIntervalMinutes),
-            autoRatingChoiceIndex: (0...1).contains(settings.autoRatingChoiceIndex) ? settings.autoRatingChoiceIndex : 0
+            autoRatingChoiceIndex: (0...1).contains(settings.autoRatingChoiceIndex) ? settings.autoRatingChoiceIndex : 0,
+            hiddenPaneDiscardMinutes: normalizedMemoryIntervalMinutes(settings.hiddenPaneDiscardMinutes),
+            periodicPurgeMinutes: normalizedMemoryIntervalMinutes(settings.periodicPurgeMinutes)
         )
     }
 

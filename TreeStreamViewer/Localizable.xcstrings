@@ -1805,6 +1805,50 @@
         }
       }
     },
+    "非表示ペインを破棄するまで": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard Hidden Panes After"
+          }
+        }
+      }
+    },
+    "非表示ペインの定期パージ間隔": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Periodic Purge Interval for Hidden Panes"
+          }
+        }
+      }
+    },
+    "0で無効です": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0 disables this feature"
+          }
+        }
+      }
+    },
+    "分": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "min"
+          }
+        }
+      }
+    },
     "240p以下": {
       "extractionState": "manual",
       "localizations": {

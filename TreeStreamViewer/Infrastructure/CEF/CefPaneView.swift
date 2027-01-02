@@ -92,6 +92,13 @@ public struct CefPaneView: NSViewRepresentable {
 
         func attach(browserView: TSVCefBrowserView) {
             self.browserView = browserView
+            pane?.onRendererDiscarded = { [weak self] in
+                guard let self else { return }
+                for subview in self.containerView?.subviews ?? [] where subview is TSVCefBrowserView {
+                    subview.removeFromSuperview()
+                }
+                self.browserView = nil
+            }
             scheduleWatchdogProbe(browserView: browserView)
         }
 
@@ -232,6 +239,9 @@ public struct CefPaneView: NSViewRepresentable {
                 guard isMainFrame else { return }
                 let value = String(body.dropFirst(PaneScripts.themeColorMessagePrefix.count))
                 pane.updateThemeColorHex(value.isEmpty ? nil : value)
+            } else if body.hasPrefix(PaneScripts.mediaStateMessagePrefix) {
+                guard isMainFrame else { return }
+                pane.updateSavedMediaState(fromJSON: String(body.dropFirst(PaneScripts.mediaStateMessagePrefix.count)))
             } else if body == PaneScripts.playbackStalledMessage {
                 // サブフレーム（広告・外部iframe）からの偽装リロード要求を拒否し、ネイティブ側でも10分のクールダウンを強制する。
                 guard isMainFrame else { return }
@@ -305,26 +315,31 @@ public struct CefPaneView: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> NSView {
         let container = PaneContainerView(frame: .zero)
-        let browserView: TSVCefBrowserView
-        if let existing = pane.browserView {
-            browserView = existing
-            browserView.delegate = context.coordinator
-            context.coordinator.attach(browserView: browserView)
-        } else {
-            browserView = makeBrowserView(context: context)
-        }
-        browserView.wantsLayer = true
-        browserView.removeFromSuperview()
-        container.addSubview(browserView)
         context.coordinator.containerView = container
+        if let existing = pane.browserView {
+            existing.delegate = context.coordinator
+            context.coordinator.attach(browserView: existing)
+            existing.wantsLayer = true
+            existing.removeFromSuperview()
+            container.addSubview(existing)
+        } else if !pane.isRendererDiscarded || placement.isVisible {
+            // 初回生成では非表示タブも事前に読み込む。破棄済みのペインは再表示時に作り直す。
+            let browserView = makeBrowserView(
+                context: context,
+                fallbackURLString: pane.isRendererDiscarded ? pane.currentURL : nil)
+            browserView.wantsLayer = true
+            browserView.removeFromSuperview()
+            container.addSubview(browserView)
+        }
+        container.passThroughHits = !placement.isVisible
         return container
     }
 
-    private func makeBrowserView(context: Context) -> TSVCefBrowserView {
+    private func makeBrowserView(context: Context, fallbackURLString: String?) -> TSVCefBrowserView {
         let browserView = context.coordinator.createBrowserView()
         pane.attach(browserView: browserView)
         // 初期読み込みは即座に開始する。メディア初期化だけがゲートで直列化される。
-        context.coordinator.loadInitial(browserView: browserView, fallbackURLString: nil)
+        context.coordinator.loadInitial(browserView: browserView, fallbackURLString: fallbackURLString)
         return browserView
     }
 
@@ -335,7 +350,24 @@ public struct CefPaneView: NSViewRepresentable {
 
     public func updateNSView(_ view: NSView, context: Context) {
         context.coordinator.pane = pane
-        guard let container = view as? PaneContainerView, let browserView = pane.browserView else { return }
+        guard let container = view as? PaneContainerView else { return }
+        pane.setPaneVisible(placement.isVisible)
+        if pane.browserView == nil, pane.isRendererDiscarded, placement.isVisible {
+            // 非表示中に破棄したレンダラーを再表示時に作り直し、保存したURLから読み込み直す。
+            for subview in container.subviews where subview is TSVCefBrowserView {
+                subview.removeFromSuperview()
+            }
+            let newBrowserView = context.coordinator.createBrowserView()
+            pane.attach(browserView: newBrowserView)
+            newBrowserView.wantsLayer = true
+            newBrowserView.removeFromSuperview()
+            container.addSubview(newBrowserView)
+            context.coordinator.loadInitial(browserView: newBrowserView, fallbackURLString: pane.currentURL)
+        }
+        guard let browserView = pane.browserView else {
+            container.passThroughHits = !placement.isVisible
+            return
+        }
         // 位置・表示・ヒット判定は SwiftUI のモディファイアではなく NSView 側で適用する。
         // 状態に応じてモディファイアを変えると NSView が付け外しされ、ページが再描画される。
         if browserView.frame != placement.frame { browserView.frame = placement.frame }
