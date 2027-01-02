@@ -814,7 +814,15 @@ nonisolated public enum PaneScripts {
             const resultIndex = Math.min(rawIndex, allowed);
             return resultIndex === tiers.length ? null : tiers[resultIndex].quality;
           };
-          const restoreAuto = (player) => { try { if (player.setPlaybackQualityRange) player.setPlaybackQualityRange('auto', 'highres'); else if (player.setPlaybackQuality) player.setPlaybackQuality('default'); } catch (e) {} };
+          const restoreAuto = (player) => { try { if (player.setPlaybackQualityRange) player.setPlaybackQualityRange('auto', 'auto'); else if (player.setPlaybackQuality) player.setPlaybackQuality('default'); } catch (e) {} };
+          const videoKey = () => {
+            try {
+              const u = new URL(location.href);
+              if (u.pathname === '/watch') return 'watch:' + (u.searchParams.get('v') || '');
+              if (u.pathname.indexOf('/shorts/') === 0 || u.pathname.indexOf('/live/') === 0) return 'path:' + u.pathname;
+              return 'url:' + location.href;
+            } catch (e) { return location.href; }
+          };
           const pausePending = () => { if (pending && !pending.pausedAt) pending.pausedAt = Date.now(); };
           const resumePending = () => { if (pending && pending.pausedAt) { pending.deadline += Date.now() - pending.pausedAt; pending.pausedAt = null; } };
           const resumeRetry = () => { if (hiddenSince) { retryStartedAt += Date.now() - hiddenSince; hiddenSince = 0; } };
@@ -826,7 +834,8 @@ nonisolated public enum PaneScripts {
               if (!player || !(player.clientWidth > 0) || !player.setPlaybackQualityRange) { pausePending(); return false; }
               const videoEl = player.querySelector ? player.querySelector('video') : null;
               if (!videoEl || videoEl.readyState < 1 || !videoEl.currentSrc) { pausePending(); return false; }
-              const key = videoEl.currentSrc;
+              // 画質切替で currentSrc が変わっても同一動画なら新しい動画として扱わない。
+              const key = videoKey();
               if (key !== lastVideoKey) { const hadRange = rangeApplied; lastVideoKey = key; lastApplied = null; pending = null; rangeApplied = false; if (hadRange) restoreAuto(player); }
               if (failedKeys.has(key)) return true;
               resumePending();
